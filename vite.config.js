@@ -6,5 +6,7 @@ export default defineConfig({
   build: { rollupOptions: { input: {
     main: resolve(import.meta.dirname, "index.html"),
     keyIn: resolve(import.meta.dirname, "key-in.html"),
+    homeV2: resolve(import.meta.dirname, "home-v2.html"),
+    keyInV2: resolve(import.meta.dirname, "key-in-v2.html"),
   } } },
 });

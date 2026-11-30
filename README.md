@@ -3,8 +3,8 @@
 公开的 GitHub Pages 页面 + Microsoft 365 Lists 数据 + 同组织共享的 OneDrive for Business 文件夹存储照片。
 
 - 仓库代码：https://github.com/Lucia-Yuan/warehouse-web
-- 页面：https://lucia-yuan.github.io/warehouse-web/
-- 快速录入页面：https://lucia-yuan.github.io/warehouse-web/key-in.html
+- 页面：https://lucia-yuan.github.io/warehouse-web/home-v2.html
+- 快速录入页面：https://lucia-yuan.github.io/warehouse-web/key-in-v2.html
 
 页面不保存库存数据、照片、密码或应用密钥。每位使用者通过自己的 Microsoft 365 工作账号登录。
 
@@ -14,7 +14,7 @@
 
 照片上传到工作 OneDrive 的共享文件夹；资产直接存入原资产台账，名称暂写“待命名”，数量、位置和照片文件 ID 写入与仓库主页相同的台账字段，系统自动生成 `AssetCode`。填写的数量同时作为首次入库记录保存。快速录入页面仅展示照片、当前数量和位置，编号在页面上隐藏。早先试建的独立快速录入清单不再使用，且无记录需要迁移。以后可增加 AI 根据照片生成贴切的中文物品名称并由人工确认；当前未启用。
 
-快速录入页与主台账共用团队预置连接和同一个工作账号。仓库主页的导航可打开 Key In，Key In 顶部可返回主页。同事打开任一页面后直接点击“登录 Microsoft 365”，无需手填连接标识。登录过的浏览器标签页会自动恢复会话并读取台账。
+快速录入页与主台账共用团队预置连接和同一个工作账号。仓库主页的导航可打开 Key In，Key In 顶部可返回主页。同事打开任一页面后直接点击“登录 Microsoft 365”，无需手填连接标识。登录过的浏览器标签页会自动恢复会话并读取台账。`home-v2.html` 和 `key-in-v2.html` 是供微信内浏览器使用的新入口，避开旧入口可能留下的页面缓存；若曾保存过不完整的连接标识，新版本会采用团队默认值。
 
 ## 资产台账字段
 
@@ -52,7 +52,7 @@
 
 ## Microsoft 365 接入
 
-1. 在 Microsoft Entra 注册本组织使用的单页应用（SPA）。登记本地重定向 URI `http://localhost:5173/`、`http://localhost:5173/key-in.html`，以及线上地址 `https://lucia-yuan.github.io/warehouse-web/`、`https://lucia-yuan.github.io/warehouse-web/key-in.html`。前端只用 Client ID 和 Tenant ID，不使用 client secret。
+1. 在 Microsoft Entra 注册本组织使用的单页应用（SPA）。线上登录回调使用已登记的 `https://lucia-yuan.github.io/warehouse-web/`；本地调试使用 `http://localhost:5173/`。先前登记的 `key-in.html` 回调可保留，新入口无需新增回调地址。前端只用 Client ID 和 Tenant ID，不使用 client secret。
 2. 为应用添加 Microsoft Graph 委托权限：`User.Read`、`Sites.ReadWrite.All`、`Files.ReadWrite.All`。如组织策略要求，由管理员批准。
 3. 资产台账和出入库记录两个 Microsoft Lists 已在组织的 Operations 站点建立，字段按上表设置。
 4. 工作 OneDrive 的照片文件夹已建立。取得使用者邮箱后，需给这些人编辑权限。页面设置需要该文件夹的 Drive ID 与 Item ID。

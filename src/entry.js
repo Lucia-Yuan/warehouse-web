@@ -7,7 +7,7 @@ const isAuthResponse = [hash, query].some((params) => params.has("state") && (pa
 if (isAuthResponse) {
   const { broadcastResponseToMainFrame } = await import("@azure/msal-browser/redirect-bridge");
   await broadcastResponseToMainFrame();
-} else if (window.location.pathname.endsWith("/key-in.html")) {
+} else if (/\/key-in(?:-v2)?\.html$/.test(window.location.pathname)) {
   await import("./key-in.js");
 } else {
   await import("./main.js");

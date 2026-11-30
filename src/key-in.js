@@ -42,7 +42,7 @@ function render() {
   const config = getKeyInConfig();
   root.innerHTML = `<div class="key-shell">
     <header class="key-header"><div class="key-brand"><span class="brand-icon">仓</span><div><strong>仓库快速录入</strong><small>Key In</small></div></div>
-      <div class="account-actions"><a class="secondary" href="./" style="text-decoration:none">仓库主页</a><span>${escapeHtml(state.account?.name || "未登录")}</span>${state.account ? '<button type="button" id="logout" class="secondary">退出</button>' : '<button type="button" id="login" class="secondary">登录 Microsoft 365</button>'}</div>
+      <div class="account-actions"><a class="secondary" href="./home-v2.html" style="text-decoration:none">仓库主页</a><span>${escapeHtml(state.account?.name || "未登录")}</span>${state.account ? '<button type="button" id="logout" class="secondary">退出</button>' : '<button type="button" id="login" class="secondary">登录 Microsoft 365</button>'}</div>
     </header>
     <main>
       <section class="intro"><span class="eyebrow">直接进入资产台账</span><h1>拍一张，填两项，完成录入。</h1><p>照片保存到工作 OneDrive；数量写入原台账并登记首次入库。</p></section>

@@ -1,7 +1,7 @@
 import { PublicClientApplication, InteractionRequiredAuthError } from "@azure/msal-browser";
 import { TEAM_CONFIG } from "./team-config.js";
 
-const KEY = "warehouse-web-config-v1";
+const KEY = "warehouse-web-config-v2";
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const SCOPES = ["User.Read", "Sites.ReadWrite.All", "Files.ReadWrite.All"];
 let app = null;
@@ -10,7 +10,12 @@ let appConfigKey = null;
 let initialization = null;
 
 export function getConfig() {
-  try { return { ...TEAM_CONFIG, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+    return Object.fromEntries(Object.entries(TEAM_CONFIG).map(([key, fallback]) => [
+      key, typeof saved?.[key] === "string" && saved[key].trim() ? saved[key].trim() : fallback,
+    ]));
+  }
   catch { return { ...TEAM_CONFIG }; }
 }
 export function saveConfig(config) {
@@ -58,7 +63,8 @@ async function authClient() {
       auth: {
         clientId: clean(config.clientId),
         authority: `https://login.microsoftonline.com/${clean(config.tenantId)}`,
-        redirectUri: window.location.origin + window.location.pathname,
+        // The registered root page handles callbacks for both versioned pages.
+        redirectUri: new URL("./", window.location.href).href,
       },
       cache: { cacheLocation: "sessionStorage" },
     });
