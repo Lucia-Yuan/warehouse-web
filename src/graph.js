@@ -5,6 +5,8 @@ const GRAPH = "https://graph.microsoft.com/v1.0";
 const SCOPES = ["User.Read", "Sites.ReadWrite.All", "Files.ReadWrite.All"];
 let app = null;
 let activeConfig = null;
+let appConfigKey = null;
+let initialization = null;
 
 export function getConfig() {
   try { return JSON.parse(localStorage.getItem(KEY) || "{}"); }
@@ -14,6 +16,8 @@ export function saveConfig(config) {
   localStorage.setItem(KEY, JSON.stringify(config));
   app = null;
   activeConfig = null;
+  appConfigKey = null;
+  initialization = null;
 }
 export function isConfigured(config = getConfig()) {
   return ["tenantId", "clientId", "siteId", "itemsListId", "movementsListId", "driveId", "photoFolderId"]
@@ -38,9 +42,11 @@ export function assetCode(item) {
 async function authClient() {
   const config = getConfig();
   if (!isConfigured(config)) throw new Error("请先填写完整的连接设置。");
-  if (!app || JSON.stringify(config) !== JSON.stringify(activeConfig)) {
+  const configKey = JSON.stringify(config);
+  if (!app || configKey !== appConfigKey) {
     activeConfig = config;
-    app = new PublicClientApplication({
+    appConfigKey = configKey;
+    const client = new PublicClientApplication({
       auth: {
         clientId: clean(config.clientId),
         authority: `https://login.microsoftonline.com/${clean(config.tenantId)}`,
@@ -48,10 +54,22 @@ async function authClient() {
       },
       cache: { cacheLocation: "sessionStorage" },
     });
-    await app.initialize();
-    await app.handleRedirectPromise();
+    app = client;
+    initialization = (async () => {
+      await client.initialize();
+      await client.handleRedirectPromise();
+      return client;
+    })().catch((error) => {
+      if (app === client) {
+        app = null;
+        activeConfig = null;
+        appConfigKey = null;
+        initialization = null;
+      }
+      throw error;
+    });
   }
-  return app;
+  return initialization;
 }
 export async function signIn() {
   const client = await authClient();
