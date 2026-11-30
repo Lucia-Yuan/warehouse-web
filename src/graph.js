@@ -1,4 +1,5 @@
 import { PublicClientApplication, InteractionRequiredAuthError } from "@azure/msal-browser";
+import { TEAM_CONFIG } from "./team-config.js";
 
 const KEY = "warehouse-web-config-v1";
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -9,11 +10,18 @@ let appConfigKey = null;
 let initialization = null;
 
 export function getConfig() {
-  try { return JSON.parse(localStorage.getItem(KEY) || "{}"); }
-  catch { return {}; }
+  try { return { ...TEAM_CONFIG, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; }
+  catch { return { ...TEAM_CONFIG }; }
 }
 export function saveConfig(config) {
   localStorage.setItem(KEY, JSON.stringify(config));
+  resetAuthClient();
+}
+export function resetConfig() {
+  localStorage.removeItem(KEY);
+  resetAuthClient();
+}
+function resetAuthClient() {
   app = null;
   activeConfig = null;
   appConfigKey = null;
@@ -79,6 +87,12 @@ export async function signIn() {
     account = result.account;
   }
   client.setActiveAccount(account);
+  return account;
+}
+export async function restoreSession() {
+  const client = await authClient();
+  const account = client.getActiveAccount() || client.getAllAccounts()[0] || null;
+  if (account) client.setActiveAccount(account);
   return account;
 }
 export async function signOut() {

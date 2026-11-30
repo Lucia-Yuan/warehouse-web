@@ -1,7 +1,8 @@
 import "./key-in.css";
 import { validLocation, validPhoto, validQuantity } from "./key-in-validation.js";
 import {
-  getKeyInConfig, saveKeyInConfig, keyInConfigured, keyInSignIn, keyInSignOut,
+  getKeyInConfig, saveKeyInConfig, resetKeyInConfig, keyInConfigured,
+  keyInSignIn, keyInSignOut, keyInRestoreSession,
   listKeyInEntries, uploadKeyInPhoto, createKeyInEntry, removeUnlinkedPhoto,
   getKeyInPhotoDetails,
 } from "./key-in-graph.js";
@@ -62,8 +63,8 @@ function render() {
           <div id="entries">${entryRows()}</div>
         </section>
       </div>
-      <details id="connection" class="connection"><summary>连接设置</summary><div class="connection-body"><p>首次使用请填写管理员提供的 Microsoft 365 连接信息。设置只保存在当前浏览器。</p>
-        <form id="config-form"><div class="config-grid">${configFields.map(([key, label]) => `<label>${label}<input name="${key}" value="${escapeHtml(config[key] || "")}" autocomplete="off" /></label>`).join("")}</div><button type="submit" class="secondary">保存连接设置</button></form>
+      <details id="connection" class="connection"><summary>连接设置</summary><div class="connection-body"><p>团队连接已预置，直接登录即可。仅在管理员要求时修改；自定义设置保存在当前浏览器。</p>
+        <form id="config-form"><div class="config-grid">${configFields.map(([key, label]) => `<label>${label}<input name="${key}" value="${escapeHtml(config[key] || "")}" autocomplete="off" /></label>`).join("")}</div><button type="submit" class="secondary">保存连接设置</button><button type="button" id="reset-config" class="secondary">恢复团队默认设置</button></form>
       </div></details>
     </main>
   </div>`;
@@ -129,6 +130,12 @@ function bindEvents() {
     const missing = configFields.filter(([key]) => !String(values[key] || "").trim()).map(([, label]) => label);
     document.querySelector("#connection").open = missing.length > 0;
     message(missing.length ? `已保存现有设置，仍需填写：${missing.join("、")}。` : "连接设置已保存在当前浏览器。请登录 Microsoft 365。");
+  });
+  document.querySelector("#reset-config").addEventListener("click", () => {
+    resetKeyInConfig();
+    render();
+    document.querySelector("#connection").open = true;
+    message("已恢复团队默认连接设置。请登录 Microsoft 365。");
   });
   document.querySelector("#login")?.addEventListener("click", async () => {
     setBusy(true);
@@ -196,3 +203,11 @@ function bindEvents() {
 }
 
 render();
+if (keyInConfigured()) {
+  keyInRestoreSession().then(async (account) => {
+    if (!account) return;
+    state.account = account;
+    render();
+    await refreshEntries();
+  }).catch((error) => message(error.message, true));
+}

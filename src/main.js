@@ -1,6 +1,6 @@
 import "./style.css";
 import {
-  getConfig, saveConfig, isConfigured, signIn, signOut,
+  getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession,
   loadData, createItem, updateItem, createMovement,
   uploadPhoto, getPhotoBlob, stockByItem, assetCode,
 } from "./graph.js";
@@ -150,10 +150,10 @@ function settingsPage() {
     ["photoFolderId", "照片文件夹 Item ID"],
   ];
   return `<section class="page">
-    ${heading("连接设置", "填写 Microsoft 365 中的资源标识；这些信息仅保存在当前浏览器。")}
-    <section class="panel settings-panel"><div class="setup-intro"><strong>开始前</strong><p>需要在 Microsoft Entra 注册单页应用、建立两个 Lists，并将 OneDrive 照片文件夹共享给团队。详细字段见项目 README。</p></div>
+    ${heading("连接设置", "团队连接已预置，同事直接登录 Microsoft 365 即可。")}
+    <section class="panel settings-panel"><div class="setup-intro"><strong>管理员设置</strong><p>仅在排查连接问题或更换 Microsoft 365 资源时修改以下标识。自定义设置只保存在当前浏览器。</p></div>
     <form id="settingsForm" class="form-grid">${fields.map(([key,label]) => `<label>${label}<input name="${key}" value="${escapeHtml(c[key] || "")}" required autocomplete="off" /></label>`).join("")}
-    <div class="form-actions"><button class="primary" type="submit">保存设置并连接</button></div></form></section>
+    <div class="form-actions"><button class="primary" type="submit">保存设置并连接</button><button class="ghost" type="button" id="resetConfigBtn">恢复团队默认设置</button></div></form></section>
   </section>`;
 }
 function render() {
@@ -221,6 +221,7 @@ root.addEventListener("click", async (event) => {
   if (button.dataset.editItem) { itemForm(state.items.find(x => String(x.id) === button.dataset.editItem)); return; }
   if (button.dataset.moveItem) { movementForm(button.dataset.moveItem); return; }
   if (button.id === "refreshBtn") { await refresh(); return; }
+  if (button.id === "resetConfigBtn") { resetConfig(); render(); notify("已恢复团队默认连接设置。", "success"); return; }
   if (button.id === "signInBtn") { try { await signIn(); await refresh(); } catch(e) { notify(e.message,"error"); } return; }
   if (button.id === "signOutBtn") { try { await signOut(); state.me=null; state.items=[]; state.movements=[]; state.stock=new Map(); render(); } catch(e) { notify(e.message,"error"); } }
 });
@@ -319,4 +320,7 @@ document.addEventListener("submit", async (event) => {
 });
 state.page = isConfigured() ? "dashboard" : "settings";
 render();
-if (isConfigured()) refresh();
+if (isConfigured()) {
+  restoreSession().then((account) => { if (account) refresh(); })
+    .catch((error) => notify(error.message, "error"));
+}

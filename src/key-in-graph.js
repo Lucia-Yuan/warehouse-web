@@ -1,13 +1,15 @@
 import {
-  getConfig, saveConfig, isConfigured, signIn, signOut, graph,
+  getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession, graph,
   loadData, createItem, createMovement, stockByItem,
 } from "./graph.js";
 
 export const getKeyInConfig = getConfig;
 export const saveKeyInConfig = saveConfig;
+export const resetKeyInConfig = resetConfig;
 export const keyInConfigured = isConfigured;
 export const keyInSignIn = signIn;
 export const keyInSignOut = signOut;
+export const keyInRestoreSession = restoreSession;
 
 export async function listKeyInEntries() {
   const { items, movements } = await loadData();
