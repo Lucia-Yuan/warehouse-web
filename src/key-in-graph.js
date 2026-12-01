@@ -1,6 +1,6 @@
 import {
   getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession, graph,
-  loadData, createItem, createMovement, stockByItem,
+  createItem, createMovement,
 } from "./graph.js";
 
 export const getKeyInConfig = getConfig;
@@ -11,13 +11,17 @@ export const keyInSignIn = signIn;
 export const keyInSignOut = signOut;
 export const keyInRestoreSession = restoreSession;
 
-export async function listKeyInEntries() {
-  const { items, movements } = await loadData();
-  const stock = stockByItem(items, movements);
-  return items.map((item) => ({
+export async function listKeyInEntries(nextLink = "") {
+  const { siteId, itemsListId } = getConfig();
+  const path = nextLink || `/sites/${encodeURIComponent(siteId)}/lists/${encodeURIComponent(itemsListId)}/items?$expand=fields&$orderby=fields/Created%20desc&$top=5`;
+  if (nextLink && new URL(nextLink).origin !== "https://graph.microsoft.com") {
+    throw new Error("Microsoft Graph 分页地址无效。");
+  }
+  const page = await graph(path, { headers: { Prefer: "HonorNonIndexedQueriesWarningMayFailRandomly" } });
+  return { entries: (page.value || []).map((item) => ({
     ...item,
-    currentQuantity: Number(stock.get(String(item.id)) || 0),
-  })).sort((a, b) => new Date(b.createdDateTime) - new Date(a.createdDateTime));
+    currentQuantity: item.fields?.Quantity == null ? "未记录" : Number(item.fields.Quantity),
+  })), nextLink: page["@odata.nextLink"] || "" };
 }
 
 export async function uploadKeyInPhoto(file) {

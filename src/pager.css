@@ -1,0 +1,29 @@
+.pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 18px;
+}
+
+.pager button {
+  min-width: 36px;
+  padding: 7px 10px;
+  border: 1px solid #ceddd3;
+  border-radius: 8px;
+  background: #fff;
+  color: #255a4b;
+  font-weight: 700;
+}
+
+.pager button[aria-current="page"] {
+  border-color: #176555;
+  background: #176555;
+  color: #fff;
+}
+
+.pager span {
+  margin-left: auto;
+  color: #879a8f;
+  font-size: 12px;
+}

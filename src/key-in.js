@@ -1,4 +1,5 @@
 import "./key-in.css";
+import "./pager.css";
 import { validLocation, validPhoto, validQuantity } from "./key-in-validation.js";
 import {
   getKeyInConfig, saveKeyInConfig, resetKeyInConfig, keyInConfigured,
@@ -8,7 +9,7 @@ import {
 } from "./key-in-graph.js";
 
 const root = document.querySelector("#app");
-const state = { account: null, entries: [], photoDetails: new Map(), busy: false, preview: null };
+const state = { account: null, pages: [], pageIndex: 0, loadingPage: false, photoDetails: new Map(), busy: false, preview: null };
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char]));
@@ -28,21 +29,30 @@ function safePhotoLink(value) {
 
 function entryRows() {
   if (!state.account) return '<p class="empty">登录后显示资产台账</p>';
-  if (!state.entries.length) return '<p class="empty">还没有录入记录</p>';
-  return `<div class="table-scroll"><table><thead><tr><th>照片</th><th>数量</th><th>位置</th></tr></thead><tbody>${state.entries.map((entry) => {
+  const page = state.pages[state.pageIndex];
+  if (!page) return `<p class="empty">${state.loadingPage ? "正在读取最近记录…" : "还没有录入记录"}</p>`;
+  if (!page.entries.length) return '<p class="empty">还没有录入记录</p>';
+  const availablePages = state.pages.length + (state.pages.at(-1)?.nextLink ? 1 : 0);
+  const controls = Array.from({ length: availablePages }, (_, index) => `<button type="button" data-page-index="${index}" ${index === state.pageIndex ? 'aria-current="page"' : ""} ${state.loadingPage ? "disabled" : ""}>${index + 1}</button>`).join("");
+  return `<div class="table-scroll"><table><thead><tr><th>照片</th><th>数量</th><th>位置</th></tr></thead><tbody>${page.entries.map((entry) => {
     const f = entry.fields || {};
     const details = state.photoDetails.get(`${f.PhotoDriveId}/${f.PhotoItemId}`);
     const link = safePhotoLink(details?.webUrl);
     const photo = link ? `<a class="photo-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${details.thumbnailUrl ? `<img src="${escapeHtml(details.thumbnailUrl)}" alt="资产照片" />` : '<span class="photo-placeholder">查看照片</span>'}</a>` : (f.PhotoItemId ? (details ? "照片不可用" : "加载照片…") : "—");
     return `<tr><td>${photo}</td><td>${escapeHtml(entry.currentQuantity)}</td><td>${escapeHtml(f.Location || "—")}</td></tr>`;
-  }).join("")}</tbody></table></div>`;
+  }).join("")}</tbody></table></div><nav class="pager" aria-label="台账分页"><button type="button" data-page-index="${state.pageIndex - 1}" ${state.pageIndex === 0 || state.loadingPage ? "disabled" : ""}>上一页</button>${controls}<button type="button" data-page-index="${state.pageIndex + 1}" ${state.pageIndex + 1 >= availablePages || state.loadingPage ? "disabled" : ""}>下一页</button><span>每页 5 条</span></nav>`;
+}
+
+function renderEntries() {
+  const target = document.querySelector("#entries");
+  if (target) target.innerHTML = entryRows();
 }
 
 function render() {
   const config = getKeyInConfig();
   root.innerHTML = `<div class="key-shell">
     <header class="key-header"><div class="key-brand"><span class="brand-icon">仓</span><div><strong>仓库快速录入</strong><small>Key In</small></div></div>
-      <div class="account-actions"><a class="secondary" href="./home-v3.html" style="text-decoration:none">仓库主页</a><span>${escapeHtml(state.account?.name || "未登录")}</span>${state.account ? '<button type="button" id="logout" class="secondary">退出</button>' : '<button type="button" id="login" class="secondary">登录 Microsoft 365</button>'}</div>
+      <div class="account-actions"><a class="secondary" href="./home-v4.html" style="text-decoration:none">仓库主页</a><span>${escapeHtml(state.account?.name || "未登录")}</span>${state.account ? '<button type="button" id="logout" class="secondary">退出</button>' : '<button type="button" id="login" class="secondary">登录 Microsoft 365</button>'}</div>
     </header>
     <main>
       <section class="intro"><span class="eyebrow">直接进入资产台账</span><h1>拍一张，填两项，完成录入。</h1><p>照片保存到工作 OneDrive；数量写入原台账并登记首次入库。</p></section>
@@ -59,7 +69,7 @@ function render() {
             <p id="save-status" class="save-status" role="status"></p>
           </form>
         </section>
-        <section class="card list-card"><div class="list-top"><div class="card-heading"><span class="step">02</span><div><h2>原资产台账</h2><p>只显示照片、当前数量、位置</p></div></div><button type="button" id="refresh" class="secondary">刷新</button></div>
+        <section class="card list-card"><div class="list-top"><div class="card-heading"><span class="step">02</span><div><h2>原资产台账</h2><p>最近录入优先，每页 5 条</p></div></div><button type="button" id="refresh" class="secondary">刷新</button></div>
           <div id="entries">${entryRows()}</div>
         </section>
       </div>
@@ -87,10 +97,28 @@ async function refreshEntries() {
     document.querySelector("#connection").open = true;
     throw new Error("请先完成连接设置。");
   }
-  state.entries = await listKeyInEntries();
+  state.pages = [];
+  state.pageIndex = 0;
+  state.loadingPage = true;
   state.photoDetails.clear();
-  document.querySelector("#entries").innerHTML = entryRows();
-  const photos = [...new Map(state.entries.map((entry) => {
+  renderEntries();
+  try {
+    const first = await listKeyInEntries();
+    state.pages.push(first);
+    renderEntries();
+    if (first.nextLink) {
+      try { state.pages.push(await listKeyInEntries(first.nextLink)); }
+      catch { /* The first page remains usable; page 2 can be retried on demand. */ }
+    }
+  } finally {
+    state.loadingPage = false;
+    renderEntries();
+  }
+  await loadPagePhotos(0);
+}
+
+async function loadPagePhotos(pageIndex) {
+  const photos = [...new Map((state.pages[pageIndex]?.entries || []).map((entry) => {
     const f = entry.fields || {};
     return [`${f.PhotoDriveId}/${f.PhotoItemId}`, [f.PhotoDriveId, f.PhotoItemId]];
   }).filter(([, [driveId, itemId]]) => driveId && itemId)).values()];
@@ -101,13 +129,34 @@ async function refreshEntries() {
       try { state.photoDetails.set(key, await getKeyInPhotoDetails(driveId, itemId)); }
       catch { state.photoDetails.set(key, { webUrl: "", thumbnailUrl: "" }); }
     }));
-    document.querySelector("#entries").innerHTML = entryRows();
+    renderEntries();
   }
+}
+
+async function goToPage(index) {
+  if (!Number.isSafeInteger(index) || index < 0 || index > state.pages.length || state.loadingPage) return;
+  if (index === state.pages.length) {
+    const nextLink = state.pages.at(-1)?.nextLink;
+    if (!nextLink) return;
+    state.loadingPage = true;
+    renderEntries();
+    try { state.pages.push(await listKeyInEntries(nextLink)); }
+    finally { state.loadingPage = false; renderEntries(); }
+  }
+  state.pageIndex = index;
+  renderEntries();
+  await loadPagePhotos(index);
 }
 
 function bindEvents() {
   const photo = document.querySelector("#photo");
   const location = document.querySelector("#location");
+  document.querySelector("#entries").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-page-index]");
+    if (!button || state.busy) return;
+    try { await goToPage(Number(button.dataset.pageIndex)); }
+    catch (error) { message(error.message, true); }
+  });
   photo.addEventListener("change", () => {
     if (state.preview) URL.revokeObjectURL(state.preview);
     state.preview = null;
@@ -145,7 +194,7 @@ function bindEvents() {
   });
   document.querySelector("#logout")?.addEventListener("click", async () => {
     setBusy(true);
-    try { await keyInSignOut(); state.account = null; state.entries = []; state.photoDetails.clear(); render(); }
+    try { await keyInSignOut(); state.account = null; state.pages = []; state.pageIndex = 0; state.photoDetails.clear(); render(); }
     catch (error) { message(error.message, true); }
     finally { setBusy(false); }
   });

@@ -3,10 +3,10 @@
 公开的 GitHub Pages 页面 + Microsoft 365 Lists 数据 + 同组织共享的 OneDrive for Business 文件夹存储照片。
 
 - 仓库代码：https://github.com/Lucia-Yuan/warehouse-web
-- 页面：https://lucia-yuan.github.io/warehouse-web/home-v3.html
-- 快速录入页面：https://lucia-yuan.github.io/warehouse-web/key-in-v3.html
+- 页面：https://lucia-yuan.github.io/warehouse-web/home-v4.html
+- 快速录入页面：https://lucia-yuan.github.io/warehouse-web/key-in-v4.html
 
-页面不保存库存数据、照片、密码或应用密钥。每位使用者通过自己的 Microsoft 365 工作账号登录。
+页面不保存库存数据、照片、密码或应用密钥。每位使用者通过自己的 Microsoft 365 工作账号登录；微软登录缓存保存在当前浏览器，MSAL 在访问令牌过期时尝试静默续期。组织登录策略或浏览器清理缓存仍可能要求重新验证。
 
 ## 快速录入 Key In
 
@@ -14,7 +14,7 @@
 
 照片上传到工作 OneDrive 的共享文件夹；资产直接存入原资产台账，名称暂写“待命名”，数量、位置和照片文件 ID 写入与仓库主页相同的台账字段，系统自动生成 `AssetCode`。填写的数量同时作为首次入库记录保存。快速录入页面仅展示照片、当前数量和位置，编号在页面上隐藏。早先试建的独立快速录入清单不再使用，且无记录需要迁移。以后可增加 AI 根据照片生成贴切的中文物品名称并由人工确认；当前未启用。
 
-快速录入页与主台账共用团队预置连接和同一个工作账号。仓库主页的导航可打开 Key In，Key In 顶部可返回主页。同事打开任一页面后直接点击“登录 Microsoft 365”，无需手填连接标识。登录过的浏览器标签页会自动恢复会话并读取台账。手机和微信内浏览器使用整页跳转登录；`home-v3.html` 和 `key-in-v3.html` 是新版入口，避开旧入口可能留下的页面缓存。若曾保存过不完整的连接标识，新版本会采用团队默认值。
+快速录入页与主台账共用团队预置连接和同一个工作账号。仓库主页的导航可打开 Key In，Key In 顶部可返回主页。同事打开任一页面后直接点击“登录 Microsoft 365”，无需手填连接标识。同一浏览器内会自动恢复登录。手机和微信内浏览器使用整页跳转登录；`home-v4.html` 和 `key-in-v4.html` 是新版入口，避开旧入口可能留下的页面缓存。若曾保存过不完整的连接标识，新版本会采用团队默认值。Key In 清单按创建时间倒序，每页 5 条；进入时预取前两页，仅在选择后续页时继续读取。
 
 ## 资产台账字段
 

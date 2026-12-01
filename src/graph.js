@@ -67,7 +67,8 @@ async function authClient() {
         // The registered root page handles callbacks for both versioned pages.
         redirectUri: new URL("./", window.location.href).href,
       },
-      cache: { cacheLocation: "sessionStorage" },
+      // Share the MSAL account and encrypted token cache across page visits and tabs.
+      cache: { cacheLocation: "localStorage" },
     });
     app = client;
     initialization = (async () => {
@@ -91,10 +92,10 @@ export async function signIn() {
   let account = client.getAllAccounts()[0];
   if (!account) {
     if (USE_REDIRECT) {
-      await client.loginRedirect({ scopes: SCOPES, prompt: "select_account" });
+      await client.loginRedirect({ scopes: SCOPES });
       return null;
     }
-    const result = await client.loginPopup({ scopes: SCOPES, prompt: "select_account" });
+    const result = await client.loginPopup({ scopes: SCOPES });
     account = result.account;
   }
   client.setActiveAccount(account);
