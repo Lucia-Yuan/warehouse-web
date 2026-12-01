@@ -4,6 +4,7 @@ import { TEAM_CONFIG } from "./team-config.js";
 const KEY = "warehouse-web-config-v2";
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const SCOPES = ["User.Read", "Sites.ReadWrite.All", "Files.ReadWrite.All"];
+const USE_REDIRECT = /MicroMessenger|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 let app = null;
 let activeConfig = null;
 let appConfigKey = null;
@@ -89,6 +90,10 @@ export async function signIn() {
   const client = await authClient();
   let account = client.getAllAccounts()[0];
   if (!account) {
+    if (USE_REDIRECT) {
+      await client.loginRedirect({ scopes: SCOPES, prompt: "select_account" });
+      return null;
+    }
     const result = await client.loginPopup({ scopes: SCOPES, prompt: "select_account" });
     account = result.account;
   }
@@ -110,10 +115,15 @@ async function token() {
   const client = await authClient();
   let account = client.getActiveAccount() || client.getAllAccounts()[0];
   if (!account) account = await signIn();
+  if (!account) throw new Error("正在跳转 Microsoft 365 登录，请稍候。");
   try {
     return (await client.acquireTokenSilent({ account, scopes: SCOPES })).accessToken;
   } catch (error) {
     if (!(error instanceof InteractionRequiredAuthError)) throw error;
+    if (USE_REDIRECT) {
+      await client.acquireTokenRedirect({ account, scopes: SCOPES });
+      throw new Error("正在跳转 Microsoft 365 验证，请稍候。");
+    }
     return (await client.acquireTokenPopup({ account, scopes: SCOPES })).accessToken;
   }
 }

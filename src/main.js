@@ -45,7 +45,7 @@ function nav() {
     ["movements", "出入库记录"], ["settings", "连接设置"],
   ];
   return links.map(([id, label]) => `<button class="nav-link ${state.page === id ? "active" : ""}" data-page="${id}">${label}</button>`).join("")
-    + '<a class="nav-link" href="./key-in-v2.html" style="display:block;text-decoration:none">Key In 快速录入</a>';
+    + '<a class="nav-link" href="./key-in-v3.html" style="display:block;text-decoration:none">Key In 快速录入</a>';
 }
 function shell(content) {
   root.innerHTML = `
@@ -222,7 +222,7 @@ root.addEventListener("click", async (event) => {
   if (button.dataset.moveItem) { movementForm(button.dataset.moveItem); return; }
   if (button.id === "refreshBtn") { await refresh(); return; }
   if (button.id === "resetConfigBtn") { resetConfig(); render(); notify("已恢复团队默认连接设置。", "success"); return; }
-  if (button.id === "signInBtn") { try { await signIn(); await refresh(); } catch(e) { notify(e.message,"error"); } return; }
+  if (button.id === "signInBtn") { try { if (await signIn()) await refresh(); } catch(e) { notify(e.message,"error"); } return; }
   if (button.id === "signOutBtn") { try { await signOut(); state.me=null; state.items=[]; state.movements=[]; state.stock=new Map(); render(); } catch(e) { notify(e.message,"error"); } }
 });
 document.addEventListener("click", (event) => {
@@ -248,9 +248,10 @@ document.addEventListener("submit", async (event) => {
     if (form.id === "settingsForm") {
       const config = Object.fromEntries(["tenantId","clientId","siteId","itemsListId","movementsListId","driveId","photoFolderId"].map(k=>[k,String(data.get(k)||"").trim()]));
       saveConfig(config);
-      await signIn();
-      await refresh();
-      notify("连接成功", "success");
+      if (await signIn()) {
+        await refresh();
+        notify("连接成功", "success");
+      }
     } else if (form.id === "itemForm") {
       const fields = Object.fromEntries(["Title","Status","Department","AssetType","Location","Manager","ValueType","Remark"]
         .map(k=>[k,String(data.get(k)||"").trim()]));

@@ -42,7 +42,7 @@ function render() {
   const config = getKeyInConfig();
   root.innerHTML = `<div class="key-shell">
     <header class="key-header"><div class="key-brand"><span class="brand-icon">仓</span><div><strong>仓库快速录入</strong><small>Key In</small></div></div>
-      <div class="account-actions"><a class="secondary" href="./home-v2.html" style="text-decoration:none">仓库主页</a><span>${escapeHtml(state.account?.name || "未登录")}</span>${state.account ? '<button type="button" id="logout" class="secondary">退出</button>' : '<button type="button" id="login" class="secondary">登录 Microsoft 365</button>'}</div>
+      <div class="account-actions"><a class="secondary" href="./home-v3.html" style="text-decoration:none">仓库主页</a><span>${escapeHtml(state.account?.name || "未登录")}</span>${state.account ? '<button type="button" id="logout" class="secondary">退出</button>' : '<button type="button" id="login" class="secondary">登录 Microsoft 365</button>'}</div>
     </header>
     <main>
       <section class="intro"><span class="eyebrow">直接进入资产台账</span><h1>拍一张，填两项，完成录入。</h1><p>照片保存到工作 OneDrive；数量写入原台账并登记首次入库。</p></section>
@@ -139,7 +139,7 @@ function bindEvents() {
   });
   document.querySelector("#login")?.addEventListener("click", async () => {
     setBusy(true);
-    try { state.account = await keyInSignIn(); render(); await refreshEntries(); }
+    try { state.account = await keyInSignIn(); if (state.account) { render(); await refreshEntries(); } }
     catch (error) { message(error.message, true); }
     finally { setBusy(false); }
   });
@@ -151,7 +151,7 @@ function bindEvents() {
   });
   document.querySelector("#refresh").addEventListener("click", async () => {
     setBusy(true);
-    try { state.account = await keyInSignIn(); render(); await refreshEntries(); message("清单已刷新。"); }
+    try { state.account = await keyInSignIn(); if (state.account) { render(); await refreshEntries(); message("清单已刷新。"); } }
     catch (error) { message(error.message, true); }
     finally { setBusy(false); }
   });
@@ -174,6 +174,7 @@ function bindEvents() {
     let uploaded;
     try {
       state.account = await keyInSignIn();
+      if (!state.account) return;
       message("正在上传照片…");
       uploaded = await uploadKeyInPhoto(file);
       if (!uploaded.id) throw new Error("OneDrive 未返回照片文件 ID，未创建台账记录。");
