@@ -15,21 +15,21 @@
 
 ## 2. Cloudflare Worker 部署
 
-1. 建立 Cloudflare 账号，在 Workers & Pages 中选择从 GitHub 仓库创建 Worker，仓库选 `Lucia-Yuan/warehouse-web`。
-2. 根目录设为 `worker`，Worker 名称与 `worker/wrangler.jsonc` 中的 `warehouse-ai-name` 一致；构建/部署命令为 `npx wrangler deploy`。
-3. 在 Worker 的 Settings → Variables and Secrets 中设置：
+Worker `warehouse-ai-name` 已通过 Cloudflare 编辑器部署，地址为 `https://warehouse-ai-name.luluu22235.workers.dev`。代码变更后需重新发布 Worker；目前不与 GitHub 自动同步。
+
+在 Worker 的 Settings → Variables and Secrets 中设置：
 
 | 名称 | 类型 | 内容 |
 | --- | --- | --- |
 | `OPENAI_API_KEY` | Secret | 系统专用的 OpenAI API 密钥 |
-| `API_CLIENT_ID` | Variable | 第 1 步新建的 Web API Client ID |
+| `API_CLIENT_ID` | Variable | 第 1 步新建的 Web API Client ID；尚待组织管理员提供 |
 | `ALLOWED_OIDS` | Secret | 允许使用 AI 的 Microsoft 用户对象 ID，多个用英文逗号分隔 |
 | `OPENAI_MODEL` | Variable，可选 | 默认 `gpt-5.4-mini`；可换成组织账户可用的视觉模型 |
 
-`TENANT_ID` 和 `SPA_CLIENT_ID` 已在 `wrangler.jsonc` 作为公开资源标识预置。设置完变量后部署 Worker，记录 `https://...workers.dev` 地址。
+`TENANT_ID` 和 `SPA_CLIENT_ID` 已作为公开资源标识配置在 Worker。`OPENAI_API_KEY` 与 `ALLOWED_OIDS` 已作为加密 Secret 保存；不要把它们放入代码或聊天。管理员完成 API 应用设置后，添加 `API_CLIENT_ID`。
 
 ## 3. 连接主页
 
-在仓库主页的“连接设置”输入 Worker 的 HTTPS 地址和新 Web API Client ID，保存后点击“智能AI起名”测试一条“待命名”记录。确认可用后，将这两个**非秘密标识**填入 `src/ai-config.js` 的团队默认值并重新发布网页，所有同事即可直接使用。
+Worker 地址已预置在 `src/ai-config.js`。管理员提供新 Web API Client ID 后，将它填入同文件的 `apiClientId` 团队默认值并重新发布网页；同时在 Worker 设置 `API_CLIENT_ID`。随后点击“智能AI起名”测试一条“待命名”记录。所有获准同事即可直接使用。
 
 AI 调用每条记录一次，照片通过 Worker 转交 OpenAI；Worker 不保存照片，调用时设置 `store: false`。请在 OpenAI 项目中设置适合团队的使用额度。

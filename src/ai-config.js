@@ -1,5 +1,5 @@
 // Public identifiers only. The OpenAI API key is stored in the Worker secret.
-const DEFAULTS = Object.freeze({ endpoint: "", apiClientId: "" });
+const DEFAULTS = Object.freeze({ endpoint: "https://warehouse-ai-name.luluu22235.workers.dev", apiClientId: "" });
 const KEY = "warehouse-ai-config-v1";
 const CLIENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

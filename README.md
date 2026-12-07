@@ -20,7 +20,7 @@
 
 主页总览和资产台账提供“智能AI起名”按钮。手动点击后，页面只处理名称为“待命名”、附有照片、且没有处理标记的记录。照片在浏览器中压缩为 JPEG，经受 Microsoft Entra 保护的 Cloudflare Worker 发送到 OpenAI 识别；名称由当前登录用户写回同一份 Microsoft List。成功时在原备注后追加 `【智能AI起名已处理】` 和时间，主页也显示“AI已命名”；下次自动跳过。识别不清、照片不可用或写入冲突的记录保持“待命名”，可下次重试。为避免新增清单管理权限，标记暂存在现有 `Remark` 字段。
 
-OpenAI 密钥不进入 GitHub Pages、Microsoft List 或浏览器。后台部署与微软授权步骤见 [worker/README.md](worker/README.md)。在后台地址和 API 应用 ID 填入主页“连接设置”之前，按钮只会提示待接入，不会调用 OpenAI。管理员完成部署后，可把公开的后台地址与 API 应用 ID 填入 `src/ai-config.js` 团队默认值，再发布一次，其他同事就无需填写。
+OpenAI 密钥不进入 GitHub Pages、Microsoft List 或浏览器。后台已部署，地址已预置；微软 API 应用的创建与授权仍需组织管理员完成，步骤见 [worker/README.md](worker/README.md)。取得新 API 应用 ID 后，将它填入 `src/ai-config.js` 团队默认值并重新发布网页，其他同事就无需填写。
 
 主页资产台账支持逐条勾选及按当前筛选结果全选。“删除所选”先打开核对窗口，列出资产编号、名称与数量；再次点击“确认删除”才删除对应的资产清单条目。出入库记录及 OneDrive 照片保留，便于追溯。若部分条目删除失败，页面会显示失败数量并保留这些条目的勾选状态。
 
