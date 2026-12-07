@@ -88,8 +88,10 @@ async function inferName(image, env) {
     }),
   });
   if (!response.ok) {
-    const error = new Error(response.status === 429 ? "AI 服务调用次数已达上限，请稍后再试。" : "AI 服务暂时不可用，请稍后再试。");
-    error.status = response.status === 429 ? 429 : 503;
+    const error = Object.assign(
+      new Error(response.status === 429 ? "AI 服务调用次数已达上限，请稍后再试。" : "AI 服务暂时不可用，请稍后再试。"),
+      { status: response.status === 429 ? 429 : 503 },
+    );
     throw error;
   }
   const body = await response.json();
