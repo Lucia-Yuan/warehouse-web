@@ -128,6 +128,24 @@ async function token() {
     return (await client.acquireTokenPopup({ account, scopes: SCOPES })).accessToken;
   }
 }
+export async function aiAccessToken(apiClientId) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(apiClientId)) throw new Error("AI 接口应用 ID 尚未配置。");
+  const client = await authClient();
+  let account = client.getActiveAccount() || client.getAllAccounts()[0];
+  if (!account) account = await signIn();
+  if (!account) throw new Error("正在跳转 Microsoft 365 登录，请稍候。");
+  const scopes = [`api://${apiClientId}/Name.Assets`];
+  try {
+    return (await client.acquireTokenSilent({ account, scopes })).accessToken;
+  } catch (error) {
+    if (!(error instanceof InteractionRequiredAuthError)) throw error;
+    if (USE_REDIRECT) {
+      await client.acquireTokenRedirect({ account, scopes });
+      throw new Error("正在跳转 Microsoft 365 验证，请稍候。");
+    }
+    return (await client.acquireTokenPopup({ account, scopes })).accessToken;
+  }
+}
 export async function graph(path, options = {}) {
   const accessToken = await token();
   const url = path.startsWith("https://") ? path : GRAPH + path;
@@ -165,7 +183,7 @@ export async function loadData() {
   const [items, movements, me] = await Promise.all([
     allPages(listBase(config.itemsListId) + "?$expand=fields&$top=200"),
     allPages(listBase(config.movementsListId) + "?$expand=fields&$top=200"),
-    graph("/me?$select=displayName,userPrincipalName"),
+    graph("/me?$select=id,displayName,userPrincipalName"),
   ]);
   return { items, movements, me };
 }
@@ -182,10 +200,10 @@ export async function createItem(fields) {
     return { ...item, assetCodeError: error.message };
   }
 }
-export async function updateItem(id, fields) {
+export async function updateItem(id, fields, eTag = "") {
   const config = getConfig(); activeConfig = config;
   return graph(listBase(config.itemsListId) + `/${encodeURIComponent(id)}/fields`, {
-    method: "PATCH", body: JSON.stringify(fields),
+    method: "PATCH", body: JSON.stringify(fields), headers: eTag ? { "If-Match": eTag } : {},
   });
 }
 export async function deleteItem(id, eTag) {

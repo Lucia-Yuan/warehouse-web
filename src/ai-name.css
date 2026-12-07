@@ -1,0 +1,8 @@
+.ai-name-button{border-color:#b4d1c4;color:#176555;background:#eef7f1}
+.ai-name-button:hover:not(:disabled){background:#e2f0e7}
+.ai-named-tag{display:inline-block!important;width:max-content;margin-top:5px!important;padding:2px 7px;border-radius:99px;background:#e6f4ea;color:#238257!important;font-size:11px!important;font-weight:700}
+.ai-settings-panel{margin-top:18px}
+.ai-setup-note{margin:16px 0 0;color:#a35b25;line-height:1.6}
+.ai-progress{min-height:20px;color:#176555;margin:16px 0 0;font-size:13px}
+.ai-result-title{font-size:14px;margin:18px 0 8px;color:#39584f}
+@media(max-width:650px){.page-heading:has(.ai-name-button){flex-wrap:wrap}.ai-name-button{flex:1}}

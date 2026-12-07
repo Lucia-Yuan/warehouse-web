@@ -1,9 +1,12 @@
 import "./style.css";
 import "./delete.css";
+import "./ai-name.css";
+import { getAiConfig, saveAiConfig, isAiConfigured } from "./ai-config.js";
+import { AI_NAME_MARKER, isPendingAiName, withAiNameMarker, imageToJpegDataUrl, suggestAiName } from "./ai-name.js";
 import {
   getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession,
   loadData, createItem, updateItem, deleteItem, createMovement,
-  uploadPhoto, getPhotoBlob, stockByItem, assetCode,
+  uploadPhoto, getPhotoBlob, stockByItem, assetCode, aiAccessToken,
 } from "./graph.js";
 
 const root = document.querySelector("#app");
@@ -48,7 +51,7 @@ function nav() {
     ["movements", "出入库记录"], ["settings", "连接设置"],
   ];
   return links.map(([id, label]) => `<button class="nav-link ${state.page === id ? "active" : ""}" data-page="${id}">${label}</button>`).join("")
-    + '<a class="nav-link" href="./key-in-v5.html" style="display:block;text-decoration:none">Key In 快速录入</a>';
+    + '<a class="nav-link" href="./key-in-v6.html" style="display:block;text-decoration:none">Key In 快速录入</a>';
 }
 function shell(content) {
   root.innerHTML = `
@@ -83,7 +86,7 @@ function dashboard() {
   const todayMovements = state.movements.filter((x) => String(x.fields?.OccurredAt || "").startsWith(today));
   const recent = [...state.movements].sort((a,b) => new Date(b.fields?.OccurredAt || 0) - new Date(a.fields?.OccurredAt || 0)).slice(0, 6);
   return `<section class="page">
-    ${heading("仓库总览", "查看资产台账和最近的出入库操作。", '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" data-open="item">新增资产</button><button class="primary" data-open="movement">登记出入库</button></div>')}
+    ${heading("仓库总览", "查看资产台账和最近的出入库操作。", '<div class="ledger-actions"><button class="ghost ai-name-button" id="aiNameBtn">智能AI起名</button><button class="ghost" data-open="item">新增资产</button><button class="primary" data-open="movement">登记出入库</button></div>')}
     <div class="stat-grid">
       <article class="stat"><span>资产种类</span><strong>${items.length}</strong><small>台账记录</small></article>
       <article class="stat"><span>当前库存价值</span><strong>¥${fmt(totalValue)}</strong><small>单价 × 当前库存</small></article>
@@ -116,7 +119,7 @@ function itemRows() {
     return `<tr>
       <td class="select-cell"><input type="checkbox" data-select-item="${escapeHtml(item.id)}" aria-label="选择 ${escapeHtml(f.AssetCode || item.id)} ${escapeHtml(f.Title || "资产")}" ${state.selectedIds.has(String(item.id)) ? "checked" : ""} /></td>
       <td>${escapeHtml(f.AssetCode || "待生成")}</td>
-      <td><div class="item-name"><span class="thumb" data-photo="${escapeHtml(item.id)}">▧</span><span><strong>${escapeHtml(f.Title)}</strong></span></div></td>
+      <td><div class="item-name"><span class="thumb" data-photo="${escapeHtml(item.id)}">▧</span><span><strong>${escapeHtml(f.Title)}</strong>${String(f.Remark || "").includes(AI_NAME_MARKER) ? '<small class="ai-named-tag">AI已命名</small>' : ""}</span></div></td>
       <td>${fmt(stock)} 个</td>
       <td>${escapeHtml(f.Status || "—")}</td>
       <td>${escapeHtml(inbound)}</td>
@@ -134,7 +137,7 @@ function itemRows() {
 }
 function itemsPage() {
   return `<section class="page">
-    ${heading("资产台账", "按资产编号、名称、状态、部门、类型、地点、管理人和备注查询。价值按单价与当前库存自动计算。", '<div class="ledger-actions"><button class="danger" id="deleteSelectedBtn" disabled>删除所选</button><button class="primary" data-open="item">新增资产</button></div>')}
+    ${heading("资产台账", "按资产编号、名称、状态、部门、类型、地点、管理人和备注查询。价值按单价与当前库存自动计算。", '<div class="ledger-actions"><button class="ghost ai-name-button" id="aiNameBtn">智能AI起名</button><button class="danger" id="deleteSelectedBtn" disabled>删除所选</button><button class="primary" data-open="item">新增资产</button></div>')}
     <section class="panel table-panel"><div class="toolbar"><input id="searchInput" type="search" placeholder="搜索编号、名称、状态、部门、类型、地点、管理人或备注" value="${escapeHtml(state.query)}" /><span>${state.items.length} 种资产</span></div>
     <div class="table-wrap"><table><thead><tr><th class="select-cell"><input id="selectAllItems" type="checkbox" aria-label="选择当前筛选结果" /></th><th>资产编号</th><th>资产名称</th><th>当前数量</th><th>状态</th><th>入库日期</th><th>管理部门</th><th>单价</th><th>价值</th><th>资产类型</th><th>存放地点</th><th>管理人</th><th>价值类型</th><th>备注</th><th>操作</th></tr></thead><tbody id="itemBody">${itemRows()}</tbody></table></div></section>
   </section>`;
@@ -150,6 +153,7 @@ function movementsPage() {
 }
 function settingsPage() {
   const c = getConfig();
+  const ai = getAiConfig();
   const fields = [
     ["tenantId", "租户 ID"], ["clientId", "应用 Client ID"],
     ["siteId", "SharePoint Site ID"], ["itemsListId", "资产台账 List ID"],
@@ -161,6 +165,11 @@ function settingsPage() {
     <section class="panel settings-panel"><div class="setup-intro"><strong>管理员设置</strong><p>仅在排查连接问题或更换 Microsoft 365 资源时修改以下标识。自定义设置只保存在当前浏览器。</p></div>
     <form id="settingsForm" class="form-grid">${fields.map(([key,label]) => `<label>${label}<input name="${key}" value="${escapeHtml(c[key] || "")}" required autocomplete="off" /></label>`).join("")}
     <div class="form-actions"><button class="primary" type="submit">保存设置并连接</button><button class="ghost" type="button" id="resetConfigBtn">恢复团队默认设置</button></div></form></section>
+    <section class="panel settings-panel ai-settings-panel"><div class="setup-intro"><strong>智能AI起名设置</strong><p>管理员完成后台接入后填写一次。这里仅保存公开的后台地址和应用 ID；OpenAI 密钥只保存在后台。正式发布团队默认值后，同事无需填写。</p></div>
+      <form id="aiSettingsForm" class="form-grid"><label>AI 后台地址<input name="endpoint" type="url" placeholder="https://...workers.dev" value="${escapeHtml(ai.endpoint)}" autocomplete="off" /></label>
+      <label>AI 接口应用 Client ID<input name="apiClientId" value="${escapeHtml(ai.apiClientId)}" autocomplete="off" /></label>
+      <div class="form-actions"><button class="primary" type="submit">保存 AI 设置</button></div></form>
+      <p class="form-hint">当前登录用户 ID：${escapeHtml(state.me?.id || "登录后显示")}</p></section>
   </section>`;
 }
 function render() {
@@ -172,6 +181,8 @@ function render() {
   loadThumbnails();
 }
 function renderSelectionState() {
+  const aiButton = document.querySelector("#aiNameBtn");
+  if (aiButton) aiButton.disabled = state.busy || !state.items.some(isPendingAiName);
   const deleteButton = document.querySelector("#deleteSelectedBtn");
   if (deleteButton) {
     deleteButton.textContent = state.selectedIds.size ? `删除所选（${state.selectedIds.size}）` : "删除所选";
@@ -201,6 +212,61 @@ async function loadThumbnails() {
 }
 function modal(title, inner) {
   document.querySelector("#modalHost").innerHTML = `<div class="modal-backdrop"><div class="modal"><div class="modal-head"><h2>${title}</h2><button class="icon-btn" data-close aria-label="关闭">×</button></div>${inner}</div></div>`;
+}
+function openAiNaming() {
+  const pending = state.items.filter(isPendingAiName);
+  if (!pending.length) { notify("没有带照片的待命名资产。", "info"); return; }
+  const ready = isAiConfigured();
+  modal("智能AI起名", `<p class="delete-intro">本次将识别 ${pending.length} 条“待命名”资产的照片。成功后直接写入中文名称并标记，下一次会跳过；识别不清或失败的记录保持待命名。</p>
+    <ul class="delete-list">${pending.slice(0, 30).map((item) => `<li><strong>${escapeHtml(item.fields?.AssetCode || `清单 ID ${item.id}`)}</strong><span>${escapeHtml(item.fields?.Location || "位置未填写")}</span></li>`).join("")}</ul>
+    ${pending.length > 30 ? `<p class="form-hint">另有 ${pending.length - 30} 条未在此窗口列出。</p>` : ""}
+    ${ready ? '<p class="delete-note">点击开始后会逐条调用 AI 服务，并使用你的工作账号更新 Microsoft Lists。</p>' : '<p class="ai-setup-note">AI 后台尚未接入。请先在“连接设置”填写后台地址和接口应用 ID。</p>'}
+    <div class="form-actions"><button class="ghost" type="button" data-close>取消</button>${ready ? '<button class="primary" type="button" id="startAiNameBtn">开始起名</button>' : '<button class="primary" type="button" id="goAiSettingsBtn">打开连接设置</button>'}</div>
+    <p id="aiProgress" class="ai-progress" role="status"></p>`);
+}
+async function runAiNaming() {
+  if (state.busy || !isAiConfigured()) return;
+  const targets = state.items.filter(isPendingAiName);
+  if (!targets.length) return;
+  setBusy(true);
+  let accessToken;
+  try { accessToken = await aiAccessToken(getAiConfig().apiClientId); }
+  catch (error) {
+    const progress = document.querySelector("#aiProgress");
+    if (progress) progress.textContent = error.message;
+    setBusy(false);
+    return;
+  }
+  const successes = [];
+  const failures = [];
+  let unattempted = 0;
+  try {
+    for (let index = 0; index < targets.length; index++) {
+      const item = targets[index];
+      const progress = document.querySelector("#aiProgress");
+      if (progress) progress.textContent = `正在处理 ${index + 1} / ${targets.length}：${item.fields?.AssetCode || item.id}`;
+      try {
+        const image = await imageToJpegDataUrl(await getPhotoBlob(item.fields.PhotoDriveId, item.fields.PhotoItemId));
+        const name = await suggestAiName(image, accessToken);
+        await updateItem(item.id, {
+          Title: name,
+          Remark: withAiNameMarker(item.fields?.Remark),
+        }, item.eTag);
+        successes.push(`${item.fields?.AssetCode || item.id} → ${name}`);
+      } catch (error) {
+        failures.push(`${item.fields?.AssetCode || item.id}：${error.message}`);
+        if ([401, 403, 429, 503].includes(error.status)) {
+          unattempted = targets.length - index - 1;
+          break;
+        }
+      }
+    }
+    await refresh();
+    modal("智能AI起名结果", `<p class="delete-intro">已完成 ${successes.length} 条；失败 ${failures.length} 条；尚未尝试 ${unattempted} 条。已完成的记录下次会自动跳过。</p>
+      ${successes.length ? `<h3 class="ai-result-title">已起名</h3><ul class="delete-list">${successes.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : ""}
+      ${failures.length ? `<h3 class="ai-result-title">待下次处理或人工命名</h3><ul class="delete-list">${failures.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : ""}
+      <div class="form-actions"><button class="primary" type="button" data-close>关闭</button></div>`);
+  } finally { setBusy(false); }
 }
 function openDeleteConfirmation() {
   const items = state.items.filter((item) => state.selectedIds.has(String(item.id)));
@@ -282,6 +348,7 @@ root.addEventListener("click", async (event) => {
   if (button.dataset.open === "movement") { movementForm(); return; }
   if (button.dataset.editItem) { itemForm(state.items.find(x => String(x.id) === button.dataset.editItem)); return; }
   if (button.dataset.moveItem) { movementForm(button.dataset.moveItem); return; }
+  if (button.id === "aiNameBtn") { openAiNaming(); return; }
   if (button.id === "deleteSelectedBtn") { openDeleteConfirmation(); return; }
   if (button.id === "refreshBtn") { await refresh(); return; }
   if (button.id === "resetConfigBtn") { resetConfig(); render(); notify("已恢复团队默认连接设置。", "success"); return; }
@@ -305,6 +372,8 @@ root.addEventListener("change", (event) => {
 document.addEventListener("click", async (event) => {
   if (state.busy) return;
   const button = event.target.closest("button");
+  if (button?.id === "startAiNameBtn") { await runAiNaming(); return; }
+  if (button?.id === "goAiSettingsBtn") { state.page = "settings"; render(); return; }
   if (button?.id === "confirmDeleteBtn") { await performDeletion(); return; }
   if (event.target.classList?.contains("modal-backdrop")) {
     state.pendingDeleteIds = [];
@@ -325,7 +394,7 @@ document.addEventListener("input", (event) => {
 });
 document.addEventListener("submit", async (event) => {
   const form = event.target;
-  if (!["settingsForm","itemForm","movementForm"].includes(form.id)) return;
+  if (!["settingsForm","aiSettingsForm","itemForm","movementForm"].includes(form.id)) return;
   event.preventDefault();
   if (state.busy) return;
   setBusy(true);
@@ -338,6 +407,10 @@ document.addEventListener("submit", async (event) => {
         await refresh();
         notify("连接成功", "success");
       }
+    } else if (form.id === "aiSettingsForm") {
+      saveAiConfig(Object.fromEntries(new FormData(form).entries()));
+      render();
+      notify("AI 设置已保存在当前浏览器。", "success");
     } else if (form.id === "itemForm") {
       const fields = Object.fromEntries(["Title","Status","Department","AssetType","Location","Manager","ValueType","Remark"]
         .map(k=>[k,String(data.get(k)||"").trim()]));
