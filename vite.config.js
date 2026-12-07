@@ -12,5 +12,7 @@ export default defineConfig({
     keyInV3: resolve(import.meta.dirname, "key-in-v3.html"),
     homeV4: resolve(import.meta.dirname, "home-v4.html"),
     keyInV4: resolve(import.meta.dirname, "key-in-v4.html"),
+    homeV5: resolve(import.meta.dirname, "home-v5.html"),
+    keyInV5: resolve(import.meta.dirname, "key-in-v5.html"),
   } } },
 });

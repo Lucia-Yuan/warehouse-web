@@ -40,13 +40,13 @@ function chinaDate() {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-export async function createKeyInEntry({ quantity, location, photo, operator }) {
+export async function createKeyInEntry({ quantity, unitPrice, location, photo, operator }) {
   const config = getConfig();
   const item = await createItem({
     Title: "待命名",
     Status: "在库",
     InboundDate: chinaDate(),
-    UnitPrice: 0,
+    UnitPrice: unitPrice,
     Quantity: quantity,
     Location: location,
     PhotoDriveId: config.driveId,

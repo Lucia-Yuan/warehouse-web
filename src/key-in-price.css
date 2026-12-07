@@ -1,0 +1,3 @@
+.field-row.location-row{grid-template-columns:1fr}
+.list-card table{min-width:460px}
+.list-card th:nth-child(3),.list-card td:nth-child(3){width:88px;white-space:nowrap}

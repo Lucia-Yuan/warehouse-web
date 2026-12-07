@@ -188,6 +188,12 @@ export async function updateItem(id, fields) {
     method: "PATCH", body: JSON.stringify(fields),
   });
 }
+export async function deleteItem(id, eTag) {
+  const config = getConfig(); activeConfig = config;
+  return graph(listBase(config.itemsListId) + `/${encodeURIComponent(id)}`, {
+    method: "DELETE", headers: eTag ? { "If-Match": eTag } : {},
+  });
+}
 export async function createMovement(fields) {
   const config = getConfig(); activeConfig = config;
   return graph(listBase(config.movementsListId), {

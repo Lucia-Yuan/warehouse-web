@@ -1,0 +1,16 @@
+.ledger-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.danger{border:1px solid #d9958b;border-radius:9px;padding:10px 17px;background:#fff7f5;color:#a33c30;font-weight:700;white-space:nowrap}
+.danger:hover:not(:disabled){background:#fce7e3}
+.danger.solid{background:#b43d30;border-color:#b43d30;color:white}
+.danger.solid:hover:not(:disabled){background:#932b21}
+.select-cell{width:48px;min-width:48px;padding-left:18px;padding-right:8px}
+.select-cell input{width:18px;height:18px;padding:0;accent-color:#176555;cursor:pointer}
+.delete-intro{margin:0 0 14px;line-height:1.6;color:#39584f}
+.delete-list{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto;border:1px solid #e0e9e4;border-radius:10px}
+.delete-list li{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:11px 14px;border-bottom:1px solid #edf1ee}
+.delete-list li:last-child{border-bottom:0}
+.delete-list strong{font-size:13px;color:#173c35}
+.delete-list span{flex:1;min-width:100px}
+.delete-list small{color:#6d817b}
+.delete-note{line-height:1.6;margin:15px 0 0;color:#a33c30;font-size:13px}
+@media(max-width:650px){.page-heading:has(.ledger-actions){flex-wrap:wrap}.ledger-actions{width:100%}.ledger-actions button{flex:1}.select-cell{padding-left:12px;padding-right:6px}}
