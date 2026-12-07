@@ -128,24 +128,7 @@ async function token() {
     return (await client.acquireTokenPopup({ account, scopes: SCOPES })).accessToken;
   }
 }
-export async function aiAccessToken(apiClientId) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(apiClientId)) throw new Error("AI 接口应用 ID 尚未配置。");
-  const client = await authClient();
-  let account = client.getActiveAccount() || client.getAllAccounts()[0];
-  if (!account) account = await signIn();
-  if (!account) throw new Error("正在跳转 Microsoft 365 登录，请稍候。");
-  const scopes = [`api://${apiClientId}/Name.Assets`];
-  try {
-    return (await client.acquireTokenSilent({ account, scopes })).accessToken;
-  } catch (error) {
-    if (!(error instanceof InteractionRequiredAuthError)) throw error;
-    if (USE_REDIRECT) {
-      await client.acquireTokenRedirect({ account, scopes });
-      throw new Error("正在跳转 Microsoft 365 验证，请稍候。");
-    }
-    return (await client.acquireTokenPopup({ account, scopes })).accessToken;
-  }
-}
+export async function graphAccessToken() { return token(); }
 export async function graph(path, options = {}) {
   const accessToken = await token();
   const url = path.startsWith("https://") ? path : GRAPH + path;

@@ -1,7 +1,5 @@
 const ALLOWED_ORIGIN = "https://lucia-yuan.github.io";
 const MAX_BODY_BYTES = 4_200_000;
-let cachedKeys = null;
-let cacheUntil = 0;
 
 function json(data, status = 200, origin = "") {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -14,56 +12,27 @@ function json(data, status = 200, origin = "") {
   return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
 }
 
-function decodeBase64Url(value) {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
-async function signingKeys(tenantId, force = false) {
-  if (!force && cachedKeys && Date.now() < cacheUntil) return cachedKeys;
-  const response = await fetch(`https://login.microsoftonline.com/${tenantId}/discovery/v2.0/keys`);
-  if (!response.ok) throw new Error("无法验证 Microsoft 365 登录信息。");
-  const body = await response.json();
-  cachedKeys = body.keys || [];
-  cacheUntil = Date.now() + 60 * 60 * 1000;
-  return cachedKeys;
-}
-
-async function verifyAccessToken(rawToken, env) {
-  const parts = rawToken.split(".");
-  if (parts.length !== 3 || rawToken.length > 12_000) throw new Error("登录凭据无效。");
-  let header;
-  let claims;
-  try {
-    header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
-    claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
-  } catch { throw new Error("登录凭据格式无效。"); }
-  if (header.alg !== "RS256" || typeof header.kid !== "string") throw new Error("登录凭据签名格式无效。");
-  let keys = await signingKeys(env.TENANT_ID);
-  let jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA");
-  if (!jwk) {
-    keys = await signingKeys(env.TENANT_ID, true);
-    jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA");
+async function verifyGraphUser(rawToken, env) {
+  if (rawToken.length > 12_000) throw Object.assign(new Error("登录凭据无效。"), { status: 401 });
+  // Microsoft Graph validates its own access token; never decode or validate a Graph token here.
+  const response = await fetch("https://graph.microsoft.com/v1.0/me?$select=id", {
+    headers: { Authorization: `Bearer ${rawToken}` },
+    redirect: "error",
+  });
+  if (!response.ok) {
+    if (response.status === 401) throw Object.assign(new Error("Microsoft 365 登录已过期，请重新登录。"), { status: 401 });
+    if (response.status === 403) throw Object.assign(new Error("当前账号无法读取 Microsoft 365 用户信息。"), { status: 403 });
+    throw Object.assign(new Error("暂时无法向 Microsoft 365 核对身份，请稍后再试。"), { status: 503 });
   }
-  if (!jwk) throw new Error("无法验证 Microsoft 365 登录信息。");
-  const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-  const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
-  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, decodeBase64Url(parts[2]), signed);
-  if (!valid) throw new Error("登录凭据签名无效。");
-  const now = Math.floor(Date.now() / 1000);
-  if (claims.ver !== "2.0" || claims.tid !== env.TENANT_ID ||
-    claims.iss !== `https://login.microsoftonline.com/${env.TENANT_ID}/v2.0` ||
-    claims.aud !== env.API_CLIENT_ID || claims.azp !== env.SPA_CLIENT_ID ||
-    !Number.isFinite(claims.exp) || claims.exp <= now ||
-    (Number.isFinite(claims.nbf) && claims.nbf > now + 60) ||
-    !String(claims.scp || "").split(" ").includes("Name.Assets")) {
-    throw new Error("没有智能AI起名权限，请联系管理员。");
+  let profile;
+  try { profile = await response.json(); } catch { throw Object.assign(new Error("Microsoft 365 用户信息格式无效。"), { status: 503 }); }
+  const userId = String(profile?.id || "").toLowerCase();
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(userId)) {
+    throw Object.assign(new Error("Microsoft 365 用户身份无效。"), { status: 503 });
   }
   const allowedIds = new Set(String(env.ALLOWED_OIDS || "").split(",").map((id) => id.trim().toLowerCase()).filter(Boolean));
-  if (!allowedIds.has(String(claims.oid || "").toLowerCase())) throw new Error("当前账号未获准使用智能AI起名。");
-  return claims.oid;
+  if (!allowedIds.has(userId)) throw Object.assign(new Error("当前账号未获准使用智能AI起名。"), { status: 403 });
+  return userId;
 }
 
 async function inferName(image, env) {
@@ -114,7 +83,7 @@ export default {
     if (path !== "/name") return json({ error: "接口不存在。" }, 404, origin);
     if (request.method === "OPTIONS") return json({}, 204, origin);
     if (request.method !== "POST") return json({ error: "请求方式不支持。" }, 405, origin);
-    if (!env.OPENAI_API_KEY || !env.API_CLIENT_ID || !env.ALLOWED_OIDS || !env.TENANT_ID || !env.SPA_CLIENT_ID) {
+    if (!env.OPENAI_API_KEY || !env.ALLOWED_OIDS) {
       return json({ error: "智能AI起名后台尚未完成配置。" }, 503, origin);
     }
     if (Number(request.headers.get("Content-Length") || 0) > MAX_BODY_BYTES) {
@@ -122,8 +91,8 @@ export default {
     }
     const token = (request.headers.get("Authorization") || "").match(/^Bearer (\S+)$/)?.[1];
     if (!token) return json({ error: "请先登录 Microsoft 365。" }, 401, origin);
-    try { await verifyAccessToken(token, env); }
-    catch (error) { return json({ error: error.message }, 403, origin); }
+    try { await verifyGraphUser(token, env); }
+    catch (error) { return json({ error: error.message }, error.status || 503, origin); }
     let body;
     try {
       const raw = await request.text();

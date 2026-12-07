@@ -1,4 +1,4 @@
-import { aiAccessToken } from "./graph.js";
+import { graphAccessToken } from "./graph.js";
 import { getAiConfig, isAiConfigured } from "./ai-config.js";
 
 export const AI_NAME_MARKER = "【智能AI起名已处理】";
@@ -42,8 +42,8 @@ export async function imageToJpegDataUrl(blob) {
 
 export async function suggestAiName(imageDataUrl, providedToken = "") {
   const config = getAiConfig();
-  if (!isAiConfigured(config)) throw new Error("智能AI起名尚未接入后台，请在连接设置中填写 AI 后台地址和接口应用 ID。");
-  const accessToken = providedToken || await aiAccessToken(config.apiClientId);
+  if (!isAiConfigured(config)) throw new Error("智能AI起名后台地址尚未配置。");
+  const accessToken = providedToken || await graphAccessToken();
   const response = await fetch(`${config.endpoint}/name`, {
     method: "POST",
     headers: { "Authorization": `Bearer ${accessToken}`, "Content-Type": "application/json" },

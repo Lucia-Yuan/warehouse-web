@@ -6,7 +6,7 @@ import { AI_NAME_MARKER, isPendingAiName, withAiNameMarker, imageToJpegDataUrl, 
 import {
   getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession,
   loadData, createItem, updateItem, deleteItem, createMovement,
-  uploadPhoto, getPhotoBlob, stockByItem, assetCode, aiAccessToken,
+  uploadPhoto, getPhotoBlob, stockByItem, assetCode, graphAccessToken,
 } from "./graph.js";
 
 const root = document.querySelector("#app");
@@ -165,9 +165,8 @@ function settingsPage() {
     <section class="panel settings-panel"><div class="setup-intro"><strong>管理员设置</strong><p>仅在排查连接问题或更换 Microsoft 365 资源时修改以下标识。自定义设置只保存在当前浏览器。</p></div>
     <form id="settingsForm" class="form-grid">${fields.map(([key,label]) => `<label>${label}<input name="${key}" value="${escapeHtml(c[key] || "")}" required autocomplete="off" /></label>`).join("")}
     <div class="form-actions"><button class="primary" type="submit">保存设置并连接</button><button class="ghost" type="button" id="resetConfigBtn">恢复团队默认设置</button></div></form></section>
-    <section class="panel settings-panel ai-settings-panel"><div class="setup-intro"><strong>智能AI起名设置</strong><p>管理员完成后台接入后填写一次。这里仅保存公开的后台地址和应用 ID；OpenAI 密钥只保存在后台。正式发布团队默认值后，同事无需填写。</p></div>
+    <section class="panel settings-panel ai-settings-panel"><div class="setup-intro"><strong>智能AI起名设置</strong><p>后台地址已为团队预置。使用现有 Microsoft 365 登录核对身份；OpenAI 密钥只保存在后台。</p></div>
       <form id="aiSettingsForm" class="form-grid"><label>AI 后台地址<input name="endpoint" type="url" placeholder="https://...workers.dev" value="${escapeHtml(ai.endpoint)}" autocomplete="off" /></label>
-      <label>AI 接口应用 Client ID<input name="apiClientId" value="${escapeHtml(ai.apiClientId)}" autocomplete="off" /></label>
       <div class="form-actions"><button class="primary" type="submit">保存 AI 设置</button></div></form>
       <p class="form-hint">当前登录用户 ID：${escapeHtml(state.me?.id || "登录后显示")}</p></section>
   </section>`;
@@ -220,7 +219,7 @@ function openAiNaming() {
   modal("智能AI起名", `<p class="delete-intro">本次将识别 ${pending.length} 条“待命名”资产的照片。成功后直接写入中文名称并标记，下一次会跳过；识别不清或失败的记录保持待命名。</p>
     <ul class="delete-list">${pending.slice(0, 30).map((item) => `<li><strong>${escapeHtml(item.fields?.AssetCode || `清单 ID ${item.id}`)}</strong><span>${escapeHtml(item.fields?.Location || "位置未填写")}</span></li>`).join("")}</ul>
     ${pending.length > 30 ? `<p class="form-hint">另有 ${pending.length - 30} 条未在此窗口列出。</p>` : ""}
-    ${ready ? '<p class="delete-note">点击开始后会逐条调用 AI 服务，并使用你的工作账号更新 Microsoft Lists。</p>' : '<p class="ai-setup-note">AI 后台尚未接入。请先在“连接设置”填写后台地址和接口应用 ID。</p>'}
+    ${ready ? '<p class="delete-note">点击开始后会逐条调用 AI 服务，并使用你的工作账号更新 Microsoft Lists。</p>' : '<p class="ai-setup-note">AI 后台地址尚未配置，请在“连接设置”检查。</p>'}
     <div class="form-actions"><button class="ghost" type="button" data-close>取消</button>${ready ? '<button class="primary" type="button" id="startAiNameBtn">开始起名</button>' : '<button class="primary" type="button" id="goAiSettingsBtn">打开连接设置</button>'}</div>
     <p id="aiProgress" class="ai-progress" role="status"></p>`);
 }
@@ -230,7 +229,7 @@ async function runAiNaming() {
   if (!targets.length) return;
   setBusy(true);
   let accessToken;
-  try { accessToken = await aiAccessToken(getAiConfig().apiClientId); }
+  try { accessToken = await graphAccessToken(); }
   catch (error) {
     const progress = document.querySelector("#aiProgress");
     if (progress) progress.textContent = error.message;
