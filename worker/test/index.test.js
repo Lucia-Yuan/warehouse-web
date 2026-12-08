@@ -5,8 +5,10 @@ import worker from "../src/index.js";
 const userId = "22222222-2222-4222-8222-222222222222";
 let modelOutput;
 let modelError;
+let modelInput;
 const env = { ALLOWED_OIDS: userId, AI: { run: async (_model, input) => {
   modelCalls++;
+  modelInput = input;
   assert.equal(_model, "@cf/qwen/qwen3.8-27b");
   assert.equal(input.max_completion_tokens, 2048);
   assert.equal(input.messages[0].content[1].image_url.url, "data:image/jpeg;base64,/9j/");
@@ -29,6 +31,7 @@ beforeEach(() => {
   graphMail = "owner@example.com";
   graphUserPrincipalName = "owner@example.com";
   modelError = null;
+  modelInput = null;
   modelOutput = "蓝色椅面黑色靠背高脚办公椅";
 });
 
@@ -42,10 +45,10 @@ globalThis.fetch = async (url, options) => {
   throw new Error(`Unexpected fetch ${url}`);
 };
 
-function request(token = graphToken, origin = "https://lucia-yuan.github.io") {
+function request(token = graphToken, origin = "https://lucia-yuan.github.io", previousName = "") {
   return new Request("https://warehouse-ai-name.example.workers.dev/name", {
     method: "POST", headers: { Origin: origin, Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json" }, body: JSON.stringify({ image: "data:image/jpeg;base64,/9j/" }),
+      "Content-Type": "application/json" }, body: JSON.stringify({ image: "data:image/jpeg;base64,/9j/", previousName }),
   });
 }
 
@@ -55,6 +58,14 @@ test("allowed Microsoft Graph user receives a Chinese asset name", async () => {
   assert.deepEqual(await response.json(), { name: "蓝色椅面黑色靠背高脚办公椅" });
   assert.equal(graphCalls, 1);
   assert.equal(modelCalls, 1);
+});
+
+test("renaming uses the existing name as comparison and refuses the same result", async () => {
+  const oldName = "蓝色椅面黑色靠背高脚办公椅";
+  const response = await worker.fetch(request(graphToken, "https://lucia-yuan.github.io", oldName), env);
+  assert.equal(response.status, 422);
+  assert.match(modelInput.messages[0].content[0].text, /重新起名/);
+  assert.ok(modelInput.messages[0].content[0].text.includes(oldName));
 });
 
 test("expired Graph token is rejected before model call", async () => {

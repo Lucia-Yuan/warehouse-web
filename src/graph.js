@@ -183,10 +183,10 @@ export async function createItem(fields) {
     return { ...item, assetCodeError: error.message };
   }
 }
-export async function updateItem(id, fields, eTag = "") {
+export async function updateItem(id, fields, eTag = "", signal) {
   const config = getConfig(); activeConfig = config;
   return graph(listBase(config.itemsListId) + `/${encodeURIComponent(id)}/fields`, {
-    method: "PATCH", body: JSON.stringify(fields), headers: eTag ? { "If-Match": eTag } : {},
+    method: "PATCH", body: JSON.stringify(fields), headers: eTag ? { "If-Match": eTag } : {}, signal,
   });
 }
 export async function deleteItem(id, eTag) {
@@ -212,8 +212,8 @@ export async function uploadPhoto(file, itemId) {
   await updateItem(itemId, { PhotoDriveId: config.driveId, PhotoItemId: result.id });
   return result;
 }
-export async function getPhotoBlob(driveId, itemId) {
-  return graph(`/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content`, { asBlob: true });
+export async function getPhotoBlob(driveId, itemId, signal) {
+  return graph(`/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content`, { asBlob: true, signal });
 }
 export function stockByItem(items, movements) {
   const stock = new Map(items.map((item) => [String(item.id), 0]));

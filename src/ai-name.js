@@ -11,7 +11,8 @@ export function isPendingAiName(item) {
 }
 
 export function withAiNameMarker(remark, now = new Date()) {
-  const original = String(remark || "").trim();
+  const original = String(remark || "")
+    .replace(/\s*【智能AI起名已处理】\s*(?:\d{4}\/\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}:\d{2})?/g, "").trim();
   const marked = `${AI_NAME_MARKER} ${now.toLocaleString("zh-CN", { hour12: false, timeZone: "Asia/Shanghai" })}`;
   return [original, marked].filter(Boolean).join("\n");
 }
@@ -40,14 +41,15 @@ export async function imageToJpegDataUrl(blob) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export async function suggestAiName(imageDataUrl, providedToken = "") {
+export async function suggestAiName(imageDataUrl, providedToken = "", previousName = "", signal) {
   const config = getAiConfig();
   if (!isAiConfigured(config)) throw new Error("智能AI起名后台地址尚未配置。");
   const accessToken = providedToken || await graphAccessToken();
   const response = await fetch(`${config.endpoint}/name`, {
     method: "POST",
     headers: { "Authorization": `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ image: imageDataUrl }),
+    body: JSON.stringify({ image: imageDataUrl, previousName }),
+    signal,
   });
   let result;
   try { result = await response.json(); } catch { throw new Error(`AI 服务返回无效内容（${response.status}）。`); }

@@ -181,7 +181,11 @@ function render() {
 }
 function renderSelectionState() {
   const aiButton = document.querySelector("#aiNameBtn");
-  if (aiButton) aiButton.disabled = state.busy || !state.items.some(isPendingAiName);
+  if (aiButton) {
+    const selectedMode = state.page === "items" && state.selectedIds.size > 0;
+    aiButton.textContent = selectedMode ? `智能AI起名（所选 ${state.selectedIds.size} 条）` : "智能AI起名";
+    aiButton.disabled = state.busy || (!selectedMode && !state.items.some(isPendingAiName));
+  }
   const deleteButton = document.querySelector("#deleteSelectedBtn");
   if (deleteButton) {
     deleteButton.textContent = state.selectedIds.size ? `删除所选（${state.selectedIds.size}）` : "删除所选";
@@ -212,60 +216,96 @@ async function loadThumbnails() {
 function modal(title, inner) {
   document.querySelector("#modalHost").innerHTML = `<div class="modal-backdrop"><div class="modal"><div class="modal-head"><h2>${title}</h2><button class="icon-btn" data-close aria-label="关闭">×</button></div>${inner}</div></div>`;
 }
+function aiNamingTargets() {
+  const selectedMode = state.page === "items" && state.selectedIds.size > 0;
+  const candidates = selectedMode
+    ? state.items.filter((item) => state.selectedIds.has(String(item.id)))
+    : state.items.filter(isPendingAiName);
+  const targets = candidates.filter((item) => item.fields?.PhotoDriveId && item.fields?.PhotoItemId);
+  return { selectedMode, targets, missingPhotos: candidates.length - targets.length };
+}
+function aiProgress(message, loading = false) {
+  const progress = document.querySelector("#aiProgress");
+  if (!progress) return;
+  progress.textContent = message;
+  progress.classList.toggle("is-loading", loading);
+}
 function openAiNaming() {
-  const pending = state.items.filter(isPendingAiName);
-  if (!pending.length) { notify("没有带照片的待命名资产。", "info"); return; }
+  const { selectedMode, targets, missingPhotos } = aiNamingTargets();
+  if (!targets.length) {
+    notify(selectedMode ? "所选资产没有可读取的照片，无法起名。" : "没有带照片的待命名资产。", "info");
+    return;
+  }
   const ready = isAiConfigured();
-  modal("智能AI起名", `<p class="delete-intro">本次将识别 ${pending.length} 条“待命名”资产的照片。成功后直接写入中文名称并标记，下一次会跳过；识别不清或失败的记录保持待命名。</p>
-    <ul class="delete-list">${pending.slice(0, 30).map((item) => `<li><strong>${escapeHtml(item.fields?.AssetCode || `清单 ID ${item.id}`)}</strong><span>${escapeHtml(item.fields?.Location || "位置未填写")}</span></li>`).join("")}</ul>
-    ${pending.length > 30 ? `<p class="form-hint">另有 ${pending.length - 30} 条未在此窗口列出。</p>` : ""}
+  modal("智能AI起名", `<p class="delete-intro">${selectedMode
+      ? `本次仅为选中的 ${targets.length} 条资产重新起名，已有名称会被新名称覆盖。`
+      : `本次为 ${targets.length} 条“待命名”资产起名，已命名的记录会自动跳过。`}成功后写回台账；识别或写入失败的记录保持原样。</p>
+    ${missingPhotos ? `<p class="ai-setup-note">所选资产中有 ${missingPhotos} 条没有照片，本次会跳过。</p>` : ""}
+    <p class="ai-estimate">预计每条约 30–60 秒，${targets.length} 条约需 ${Math.ceil(targets.length * 30 / 60)}–${Math.ceil(targets.length * 60 / 60)} 分钟；网络繁忙时可能更久。</p>
+    <ul class="delete-list">${targets.slice(0, 30).map((item) => `<li><strong>${escapeHtml(item.fields?.AssetCode || `清单 ID ${item.id}`)}</strong><span>${escapeHtml(item.fields?.Title || "待命名")}</span><small>${escapeHtml(item.fields?.Location || "位置未填写")}</small></li>`).join("")}</ul>
+    ${targets.length > 30 ? `<p class="form-hint">另有 ${targets.length - 30} 条未在此窗口列出。</p>` : ""}
     ${ready ? '<p class="delete-note">点击开始后会逐条调用 AI 服务，并使用你的工作账号更新 Microsoft Lists。</p>' : '<p class="ai-setup-note">AI 后台地址尚未配置，请在“连接设置”检查。</p>'}
     <div class="form-actions"><button class="ghost" type="button" data-close>取消</button>${ready ? '<button class="primary" type="button" id="startAiNameBtn">开始起名</button>' : '<button class="primary" type="button" id="goAiSettingsBtn">打开连接设置</button>'}</div>
     <p id="aiProgress" class="ai-progress" role="status"></p>`);
 }
 async function runAiNaming() {
   if (state.busy || !isAiConfigured()) return;
-  const targets = state.items.filter(isPendingAiName);
+  const { selectedMode, targets } = aiNamingTargets();
   if (!targets.length) return;
   setBusy(true);
-  let accessToken;
-  try { accessToken = await graphAccessToken(); }
-  catch (error) {
-    const progress = document.querySelector("#aiProgress");
-    if (progress) progress.textContent = error.message;
-    setBusy(false);
-    return;
-  }
+  const startedAt = Date.now();
+  let current = 0;
+  let phase = "正在连接 Microsoft 365";
+  const showProgress = () => aiProgress(`${phase} · 已等待 ${Math.floor((Date.now() - startedAt) / 1000)} 秒`, true);
+  showProgress();
+  const ticker = setInterval(showProgress, 1000);
   const successes = [];
   const failures = [];
   let unattempted = 0;
   try {
+    const accessToken = await graphAccessToken();
     for (let index = 0; index < targets.length; index++) {
       const item = targets[index];
-      const progress = document.querySelector("#aiProgress");
-      if (progress) progress.textContent = `正在处理 ${index + 1} / ${targets.length}：${item.fields?.AssetCode || item.id}`;
+      current = index + 1;
+      const label = item.fields?.AssetCode || item.id;
+      phase = `正在处理 ${current}/${targets.length}：${label}`;
+      showProgress();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 120_000);
       try {
-        const image = await imageToJpegDataUrl(await getPhotoBlob(item.fields.PhotoDriveId, item.fields.PhotoItemId));
-        const name = await suggestAiName(image, accessToken);
+        const image = await imageToJpegDataUrl(await getPhotoBlob(item.fields.PhotoDriveId, item.fields.PhotoItemId, controller.signal));
+        const previousName = selectedMode && item.fields?.Title !== "待命名" ? String(item.fields?.Title || "") : "";
+        const name = await suggestAiName(image, accessToken, previousName, controller.signal);
+        if (previousName && name === previousName) throw new Error("AI 返回了相同名称，原名称已保留。请稍后重试或手动编辑。");
+        phase = `正在保存 ${current}/${targets.length}：${label}`;
+        showProgress();
+        const remark = withAiNameMarker(item.fields?.Remark);
         await updateItem(item.id, {
           Title: name,
-          Remark: withAiNameMarker(item.fields?.Remark),
-        }, item.eTag);
-        successes.push(`${item.fields?.AssetCode || item.id} → ${name}`);
+          Remark: remark,
+        }, item.eTag, controller.signal);
+        item.fields.Title = name;
+        item.fields.Remark = remark;
+        successes.push(`${label} → ${name}`);
       } catch (error) {
-        failures.push(`${item.fields?.AssetCode || item.id}：${error.message}`);
+        failures.push(`${label}：${error.name === "AbortError" ? "处理超过 2 分钟，状态未确认；请刷新台账后再重试。" : error.message}`);
         if ([401, 403, 429, 503].includes(error.status)) {
           unattempted = targets.length - index - 1;
           break;
         }
-      }
+      } finally { clearTimeout(timeout); }
     }
-    await refresh();
-    modal("智能AI起名结果", `<p class="delete-intro">已完成 ${successes.length} 条；失败 ${failures.length} 条；尚未尝试 ${unattempted} 条。已完成的记录下次会自动跳过。</p>
+    render();
+    modal("智能AI起名结果", `<p class="delete-intro">已完成 ${successes.length} 条；失败 ${failures.length} 条；尚未尝试 ${unattempted} 条。${selectedMode ? "可继续选择不满意的资产重新起名。" : "已完成的记录下次会自动跳过。"}</p>
       ${successes.length ? `<h3 class="ai-result-title">已起名</h3><ul class="delete-list">${successes.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : ""}
       ${failures.length ? `<h3 class="ai-result-title">待下次处理或人工命名</h3><ul class="delete-list">${failures.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : ""}
       <div class="form-actions"><button class="primary" type="button" data-close>关闭</button></div>`);
-  } finally { setBusy(false); }
+  } catch (error) {
+    aiProgress(`起名中断：${error.message}。请重试。`);
+  } finally {
+    clearInterval(ticker);
+    setBusy(false);
+  }
 }
 function openDeleteConfirmation() {
   const items = state.items.filter((item) => state.selectedIds.has(String(item.id)));

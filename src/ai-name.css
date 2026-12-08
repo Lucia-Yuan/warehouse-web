@@ -4,5 +4,9 @@
 .ai-settings-panel{margin-top:18px}
 .ai-setup-note{margin:16px 0 0;color:#a35b25;line-height:1.6}
 .ai-progress{min-height:20px;color:#176555;margin:16px 0 0;font-size:13px}
+.ai-progress.is-loading{display:flex;align-items:center;gap:9px}
+.ai-progress.is-loading::before{content:"";width:14px;height:14px;flex:none;border:2px solid #b4d1c4;border-top-color:#176555;border-radius:50%;animation:ai-spin .8s linear infinite}
+.ai-estimate{margin:0 0 14px;color:#56766b;font-size:13px;line-height:1.6}
+@keyframes ai-spin{to{transform:rotate(360deg)}}
 .ai-result-title{font-size:14px;margin:18px 0 8px;color:#39584f}
 @media(max-width:650px){.page-heading:has(.ai-name-button){flex-wrap:wrap}.ai-name-button{flex:1}}
