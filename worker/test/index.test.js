@@ -29,7 +29,7 @@ beforeEach(() => {
   graphMail = "owner@example.com";
   graphUserPrincipalName = "owner@example.com";
   modelError = null;
-  modelOutput = "办公椅";
+  modelOutput = "蓝色椅面黑色靠背高脚办公椅";
 });
 
 globalThis.fetch = async (url, options) => {
@@ -52,7 +52,7 @@ function request(token = graphToken, origin = "https://lucia-yuan.github.io") {
 test("allowed Microsoft Graph user receives a Chinese asset name", async () => {
   const response = await worker.fetch(request(), env);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { name: "办公椅" });
+  assert.deepEqual(await response.json(), { name: "蓝色椅面黑色靠背高脚办公椅" });
   assert.equal(graphCalls, 1);
   assert.equal(modelCalls, 1);
 });
