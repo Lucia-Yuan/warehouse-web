@@ -15,7 +15,7 @@ function json(data, status = 200, origin = "") {
 async function verifyGraphUser(rawToken, env) {
   if (rawToken.length > 12_000) throw Object.assign(new Error("登录凭据无效。"), { status: 401 });
   // Microsoft Graph validates its own access token; never decode or validate a Graph token here.
-  const response = await fetch("https://graph.microsoft.com/v1.0/me?$select=id", {
+  const response = await fetch("https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName", {
     headers: { Authorization: `Bearer ${rawToken}` },
   });
   if (!response.ok) {
@@ -30,7 +30,13 @@ async function verifyGraphUser(rawToken, env) {
     throw Object.assign(new Error("Microsoft 365 用户身份无效。"), { status: 503 });
   }
   const allowedIds = new Set(String(env.ALLOWED_OIDS || "").split(",").map((id) => id.trim().toLowerCase()).filter(Boolean));
-  if (!allowedIds.has(userId)) throw Object.assign(new Error("当前账号未获准使用智能AI起名。"), { status: 403 });
+  const allowedEmails = new Set(String(env.ALLOWED_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
+  const profileEmails = [profile.mail, profile.userPrincipalName]
+    .filter((email) => typeof email === "string")
+    .map((email) => email.trim().toLowerCase());
+  if (!allowedIds.has(userId) && !profileEmails.some((email) => allowedEmails.has(email))) {
+    throw Object.assign(new Error("当前账号未获准使用智能AI起名。"), { status: 403 });
+  }
   return userId;
 }
 
@@ -65,7 +71,7 @@ export default {
     if (path !== "/name") return json({ error: "接口不存在。" }, 404, origin);
     if (request.method === "OPTIONS") return json({}, 204, origin);
     if (request.method !== "POST") return json({ error: "请求方式不支持。" }, 405, origin);
-    if (!env.AI || !env.ALLOWED_OIDS) {
+    if (!env.AI || (!env.ALLOWED_OIDS && !env.ALLOWED_EMAILS)) {
       return json({ error: "智能AI起名后台尚未完成配置。" }, 503, origin);
     }
     if (Number(request.headers.get("Content-Length") || 0) > MAX_BODY_BYTES) {

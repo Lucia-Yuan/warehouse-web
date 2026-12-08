@@ -17,22 +17,26 @@ let graphCalls;
 let modelCalls;
 let graphStatus;
 let graphUserId;
+let graphMail;
+let graphUserPrincipalName;
 
 beforeEach(() => {
   graphCalls = 0;
   modelCalls = 0;
   graphStatus = 200;
   graphUserId = userId;
+  graphMail = "owner@example.com";
+  graphUserPrincipalName = "owner@example.com";
   modelError = null;
   modelOutput = "办公椅";
 });
 
 globalThis.fetch = async (url, options) => {
-  if (String(url) === "https://graph.microsoft.com/v1.0/me?$select=id") {
+  if (String(url) === "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName") {
     graphCalls++;
     assert.equal(options.headers.Authorization, `Bearer ${graphToken}`);
     if (graphStatus !== 200) return Response.json({ error: "Graph error" }, { status: graphStatus });
-    return Response.json({ id: graphUserId });
+    return Response.json({ id: graphUserId, mail: graphMail, userPrincipalName: graphUserPrincipalName });
   }
   throw new Error(`Unexpected fetch ${url}`);
 };
@@ -63,6 +67,31 @@ test("expired Graph token is rejected before model call", async () => {
 test("user outside allowlist is rejected before model call", async () => {
   graphUserId = "33333333-3333-4333-8333-333333333333";
   const response = await worker.fetch(request(), env);
+  assert.equal(response.status, 403);
+  assert.equal(modelCalls, 0);
+});
+
+test("listed work email is allowed without knowing the user's object ID", async () => {
+  graphUserId = "33333333-3333-4333-8333-333333333333";
+  graphMail = "JENNA@EXAMPLE.COM";
+  const response = await worker.fetch(request(), { ...env, ALLOWED_EMAILS: "jenna@example.com" });
+  assert.equal(response.status, 200);
+  assert.equal(modelCalls, 1);
+});
+
+test("user principal name is accepted when the mail field is empty", async () => {
+  graphUserId = "33333333-3333-4333-8333-333333333333";
+  graphMail = null;
+  graphUserPrincipalName = "jenna@example.com";
+  const response = await worker.fetch(request(), { ...env, ALLOWED_EMAILS: "jenna@example.com" });
+  assert.equal(response.status, 200);
+});
+
+test("unlisted work email remains blocked", async () => {
+  graphUserId = "33333333-3333-4333-8333-333333333333";
+  graphMail = "stranger@example.com";
+  graphUserPrincipalName = "stranger@example.com";
+  const response = await worker.fetch(request(), { ...env, ALLOWED_EMAILS: "jenna@example.com" });
   assert.equal(response.status, 403);
   assert.equal(modelCalls, 0);
 });

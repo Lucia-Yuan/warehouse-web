@@ -4,7 +4,7 @@
 
 ## 登录与使用范围
 
-无需新建 Microsoft Entra 应用或申请额外 API 权限。网页使用现有 Microsoft 365 登录获取 Microsoft Graph `User.Read` 令牌，调用 AI 时将该令牌交给 Worker。Worker 只把令牌送到 Microsoft Graph `/me?$select=id`，由 Graph 验证令牌并返回用户 ID；Worker 不解析或自行验证 Graph 令牌。只有用户 ID 在 `ALLOWED_OIDS` 名单内，才会调用视觉模型。网页地址检查只限制浏览器来源，不能代替用户身份核对。
+无需新建 Microsoft Entra 应用或申请额外 API 权限。网页使用现有 Microsoft 365 登录获取 Microsoft Graph `User.Read` 令牌，调用 AI 时将该令牌交给 Worker。Worker 只把令牌送到 Microsoft Graph `/me?$select=id,mail,userPrincipalName`，由 Graph 验证令牌并返回用户 ID 与工作邮箱；Worker 不解析或自行验证 Graph 令牌。用户 ID 在 `ALLOWED_OIDS` 名单内，或其工作邮箱在 `ALLOWED_EMAILS` 名单内，才会调用视觉模型。网页地址检查只限制浏览器来源，不能代替用户身份核对。
 
 用户的 Graph 令牌会在这次请求中经过 Cloudflare Worker，请确保 Worker 由受信任的账号维护。照片经 Worker 送入 Cloudflare Workers AI，Worker 不保存照片。每次识别会产生 Workers AI 用量。
 
@@ -15,8 +15,9 @@
 | 名称 | 类型 | 内容 |
 | --- | --- | --- |
 | `ALLOWED_OIDS` | Secret | 允许使用 AI 的 Microsoft 用户对象 ID，多个用英文逗号分隔 |
+| `ALLOWED_EMAILS` | Secret | 允许使用 AI 的工作邮箱，多个用英文逗号分隔；同时匹配 Graph 的 `mail` 和 `userPrincipalName` |
 
-名单已作为加密 Secret 保存。当前名单只包含最初设置的一个工作账号；需要给其他同事开放 AI 时，将他们在主页“连接设置”看到的用户 ID 加入同一个 Secret。不要把令牌或名单放进公开仓库。之前预置的 `TENANT_ID`、`SPA_CLIENT_ID` 是公开标识，本版 Worker 不再使用；`API_CLIENT_ID` 不需要设置。旧的 `OPENAI_API_KEY` 已不再使用，可从 Cloudflare Secrets 中删除。
+名单均作为加密 Secret 保存。原账号仍在 `ALLOWED_OIDS` 中；给同事开放 AI 时，将他们的工作邮箱加入 `ALLOWED_EMAILS`，不必知道用户对象 ID。不要把令牌或名单放进公开仓库。之前预置的 `TENANT_ID`、`SPA_CLIENT_ID` 是公开标识，本版 Worker 不再使用；`API_CLIENT_ID` 不需要设置。旧的 `OPENAI_API_KEY` 已不再使用，可从 Cloudflare Secrets 中删除。
 
 ## 发布与测试
 
