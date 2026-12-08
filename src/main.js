@@ -237,11 +237,13 @@ function openAiNaming() {
     return;
   }
   const ready = isAiConfigured();
+  const estimate = targets.length === 1 ? "本次约需 30–60 秒"
+    : `每条约 30–60 秒，${targets.length} 条总计约 ${Math.ceil(targets.length * 30 / 60)}–${targets.length} 分钟`;
   modal("智能AI起名", `<p class="delete-intro">${selectedMode
       ? `本次仅为选中的 ${targets.length} 条资产重新起名，已有名称会被新名称覆盖。`
       : `本次为 ${targets.length} 条“待命名”资产起名，已命名的记录会自动跳过。`}成功后写回台账；识别或写入失败的记录保持原样。</p>
     ${missingPhotos ? `<p class="ai-setup-note">所选资产中有 ${missingPhotos} 条没有照片，本次会跳过。</p>` : ""}
-    <p class="ai-estimate">预计每条约 30–60 秒，${targets.length} 条约需 ${Math.ceil(targets.length * 30 / 60)}–${Math.ceil(targets.length * 60 / 60)} 分钟；网络繁忙时可能更久。</p>
+    <p class="ai-estimate">${estimate}；网络繁忙时可能更久。</p>
     <ul class="delete-list">${targets.slice(0, 30).map((item) => `<li><strong>${escapeHtml(item.fields?.AssetCode || `清单 ID ${item.id}`)}</strong><span>${escapeHtml(item.fields?.Title || "待命名")}</span><small>${escapeHtml(item.fields?.Location || "位置未填写")}</small></li>`).join("")}</ul>
     ${targets.length > 30 ? `<p class="form-hint">另有 ${targets.length - 30} 条未在此窗口列出。</p>` : ""}
     ${ready ? '<p class="delete-note">点击开始后会逐条调用 AI 服务，并使用你的工作账号更新 Microsoft Lists。</p>' : '<p class="ai-setup-note">AI 后台地址尚未配置，请在“连接设置”检查。</p>'}
