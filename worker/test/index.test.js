@@ -3,24 +3,28 @@ import assert from "node:assert/strict";
 import worker from "../src/index.js";
 
 const userId = "22222222-2222-4222-8222-222222222222";
-const env = { ALLOWED_OIDS: userId, OPENAI_API_KEY: "test-only-key" };
+let modelOutput;
+let modelError;
+const env = { ALLOWED_OIDS: userId, AI: { run: async (_model, input) => {
+  modelCalls++;
+  assert.equal(_model, "@cf/qwen/qwen3.8-27b");
+  assert.equal(input.messages[0].content[1].image_url.url, "data:image/jpeg;base64,/9j/");
+  if (modelError) throw modelError;
+  return { choices: [{ message: { content: modelOutput } }] };
+} } };
 const graphToken = "graph-user-read-token";
 let graphCalls;
 let modelCalls;
 let graphStatus;
 let graphUserId;
-let modelStatus;
-let modelErrorCode;
-let modelOutput;
 
 beforeEach(() => {
   graphCalls = 0;
   modelCalls = 0;
   graphStatus = 200;
   graphUserId = userId;
-  modelStatus = 200;
-  modelErrorCode = "";
-  modelOutput = { name: "办公椅", uncertain: false };
+  modelError = null;
+  modelOutput = "办公椅";
 });
 
 globalThis.fetch = async (url, options) => {
@@ -29,13 +33,6 @@ globalThis.fetch = async (url, options) => {
     assert.equal(options.headers.Authorization, `Bearer ${graphToken}`);
     if (graphStatus !== 200) return Response.json({ error: "Graph error" }, { status: graphStatus });
     return Response.json({ id: graphUserId });
-  }
-  if (String(url) === "https://api.openai.com/v1/responses") {
-    modelCalls++;
-    assert.equal(options.headers.Authorization, `Bearer ${env.OPENAI_API_KEY}`);
-    if (modelStatus !== 200) return Response.json({ error: { code: modelErrorCode, type: "invalid_request_error" } }, { status: modelStatus });
-    return Response.json({ status: "completed", output: [{ content: [{ type: "output_text",
-      text: JSON.stringify(modelOutput) }] }] });
   }
   throw new Error(`Unexpected fetch ${url}`);
 };
@@ -78,33 +75,31 @@ test("Graph error fails closed", async () => {
 });
 
 test("uncertain image is left for manual naming", async () => {
-  modelOutput = { name: "", uncertain: true };
+  modelOutput = "无法识别";
   const response = await worker.fetch(request(), env);
   assert.equal(response.status, 422);
   assert.equal(modelCalls, 1);
 });
 
 test("unconfigured worker does not call Graph or model", async () => {
-  const response = await worker.fetch(request(), { ...env, OPENAI_API_KEY: "" });
+  const response = await worker.fetch(request(), { ...env, AI: null });
   assert.equal(response.status, 503);
   assert.equal(graphCalls, 0);
   assert.equal(modelCalls, 0);
 });
 
-test("model rate limit is returned as 429 so the batch can stop", async () => {
-  modelStatus = 429;
-  modelErrorCode = "credit_balance_exhausted";
+test("model error is reported without exposing its message", async () => {
+  modelError = Object.assign(new Error("private model response"), { code: 3040 });
   const response = await worker.fetch(request(), env);
-  assert.equal(response.status, 429);
-  assert.match((await response.json()).error, /credit_balance_exhausted/);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "AI 模型调用失败（3040），请稍后再试。" });
   assert.equal(modelCalls, 1);
 });
 
-test("model HTTP status is reported without exposing upstream response", async () => {
-  modelStatus = 401;
+test("model output cannot insert a sentence as an asset name", async () => {
+  modelOutput = "这是一张办公椅，请记录在仓库里。";
   const response = await worker.fetch(request(), env);
-  assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "AI 服务返回 HTTP 401（invalid_request_error），请检查 OpenAI 配置。" });
+  assert.equal(response.status, 422);
 });
 
 test("untrusted web origin cannot reach Graph or model", async () => {

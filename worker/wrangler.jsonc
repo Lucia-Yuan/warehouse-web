@@ -2,6 +2,7 @@
   "name": "warehouse-ai-name",
   "main": "src/index.js",
   "compatibility_date": "2026-12-07",
+  "ai": { "binding": "AI" },
   "vars": {
     "TENANT_ID": "da4cf184-67b3-4ed5-bbf7-e8892a442f01",
     "SPA_CLIENT_ID": "d2bd6021-22aa-4dd3-8576-2bd186650d0c"
