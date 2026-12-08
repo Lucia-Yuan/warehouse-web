@@ -8,6 +8,7 @@ let modelError;
 const env = { ALLOWED_OIDS: userId, AI: { run: async (_model, input) => {
   modelCalls++;
   assert.equal(_model, "@cf/qwen/qwen3.8-27b");
+  assert.equal(input.max_completion_tokens, 2048);
   assert.equal(input.messages[0].content[1].image_url.url, "data:image/jpeg;base64,/9j/");
   if (modelError) throw modelError;
   return { choices: [{ message: { content: modelOutput } }] };
