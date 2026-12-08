@@ -17,7 +17,6 @@ async function verifyGraphUser(rawToken, env) {
   // Microsoft Graph validates its own access token; never decode or validate a Graph token here.
   const response = await fetch("https://graph.microsoft.com/v1.0/me?$select=id", {
     headers: { Authorization: `Bearer ${rawToken}` },
-    redirect: "error",
   });
   if (!response.ok) {
     if (response.status === 401) throw Object.assign(new Error("Microsoft 365 登录已过期，请重新登录。"), { status: 401 });
