@@ -56,8 +56,11 @@ async function inferName(image, env) {
     }),
   });
   if (!response.ok) {
+    let upstream;
+    try { upstream = await response.json(); } catch { upstream = {}; }
+    const code = String(upstream?.error?.code || upstream?.error?.type || "").match(/^[a-z0-9_]{1,80}$/)?.[0];
     const error = Object.assign(
-      new Error(response.status === 429 ? "AI 服务调用次数已达上限，请稍后再试。" : "AI 服务暂时不可用，请稍后再试。"),
+      new Error(`AI 服务返回 HTTP ${response.status}${code ? `（${code}）` : ""}，请检查 OpenAI 配置。`),
       { status: response.status === 429 ? 429 : 503 },
     );
     throw error;

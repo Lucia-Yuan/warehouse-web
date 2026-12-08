@@ -10,6 +10,7 @@ let modelCalls;
 let graphStatus;
 let graphUserId;
 let modelStatus;
+let modelErrorCode;
 let modelOutput;
 
 beforeEach(() => {
@@ -18,6 +19,7 @@ beforeEach(() => {
   graphStatus = 200;
   graphUserId = userId;
   modelStatus = 200;
+  modelErrorCode = "";
   modelOutput = { name: "办公椅", uncertain: false };
 });
 
@@ -31,7 +33,7 @@ globalThis.fetch = async (url, options) => {
   if (String(url) === "https://api.openai.com/v1/responses") {
     modelCalls++;
     assert.equal(options.headers.Authorization, `Bearer ${env.OPENAI_API_KEY}`);
-    if (modelStatus !== 200) return Response.json({ error: "OpenAI error" }, { status: modelStatus });
+    if (modelStatus !== 200) return Response.json({ error: { code: modelErrorCode, type: "invalid_request_error" } }, { status: modelStatus });
     return Response.json({ status: "completed", output: [{ content: [{ type: "output_text",
       text: JSON.stringify(modelOutput) }] }] });
   }
@@ -91,9 +93,18 @@ test("unconfigured worker does not call Graph or model", async () => {
 
 test("model rate limit is returned as 429 so the batch can stop", async () => {
   modelStatus = 429;
+  modelErrorCode = "credit_balance_exhausted";
   const response = await worker.fetch(request(), env);
   assert.equal(response.status, 429);
+  assert.match((await response.json()).error, /credit_balance_exhausted/);
   assert.equal(modelCalls, 1);
+});
+
+test("model HTTP status is reported without exposing upstream response", async () => {
+  modelStatus = 401;
+  const response = await worker.fetch(request(), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "AI 服务返回 HTTP 401（invalid_request_error），请检查 OpenAI 配置。" });
 });
 
 test("untrusted web origin cannot reach Graph or model", async () => {
