@@ -1,0 +1,15 @@
+.ledger-pager-wrap { padding: 0 20px 20px; }
+.ledger-pager { margin-top: 4px; }
+.ledger-pager button:disabled { cursor: default; }
+.item-name button.thumb { border: 0; padding: 0; cursor: zoom-in; }
+.item-name button.thumb:hover { outline: 2px solid #176555; outline-offset: 2px; }
+.photo-viewer { min-height: 120px; color: #587169; text-align: center; }
+.photo-viewer img { display: block; max-width: 100%; max-height: min(70vh, 780px); margin: 0 auto; object-fit: contain; border-radius: 8px; }
+.photo-viewer-actions { display: flex; justify-content: center; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+.photo-viewer-actions a { display: inline-block; text-decoration: none; }
+.photo-viewer-actions small { color: #81948a; }
+@media (max-width: 650px) {
+  .ledger-pager-wrap { padding: 0 15px 18px; }
+  .ledger-pager { justify-content: center; }
+  .ledger-pager span { width: 100%; margin: 3px 0 0; text-align: center; }
+}

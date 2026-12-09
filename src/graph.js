@@ -215,6 +215,9 @@ export async function uploadPhoto(file, itemId) {
 export async function getPhotoBlob(driveId, itemId, signal) {
   return graph(`/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content`, { asBlob: true, signal });
 }
+export async function getPhotoThumbnailBlob(driveId, itemId, signal) {
+  return graph(`/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/thumbnails/0/small/content`, { asBlob: true, signal });
+}
 export function stockByItem(items, movements) {
   const stock = new Map(items.map((item) => [String(item.id), 0]));
   for (const movement of movements) {

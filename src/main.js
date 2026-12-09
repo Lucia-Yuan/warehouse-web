@@ -1,17 +1,25 @@
 import "./style.css";
 import "./delete.css";
 import "./ai-name.css";
+import "./pager.css";
+import "./ledger-photos.css";
+import { cachedThumbnail, saveThumbnail, clearThumbnailCache } from "./photo-thumb-cache.js";
 import { getAiConfig, saveAiConfig, isAiConfigured } from "./ai-config.js";
 import { AI_NAME_MARKER, isPendingAiName, withAiNameMarker, imageToJpegDataUrl, suggestAiNameAndType } from "./ai-name.js";
 import {
   getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession,
   loadData, createItem, updateItem, deleteItem, createMovement,
-  uploadPhoto, getPhotoBlob, stockByItem, assetCode, graphAccessToken,
+  uploadPhoto, getPhotoBlob, getPhotoThumbnailBlob, stockByItem, assetCode, graphAccessToken,
 } from "./graph.js";
 
 const root = document.querySelector("#app");
-const state = { items: [], movements: [], me: null, stock: new Map(), page: "dashboard", query: "", selectedIds: new Set(), pendingDeleteIds: [], busy: false };
-const photoUrls = new Map();
+const PAGE_SIZE = 20;
+const state = { items: [], movements: [], me: null, stock: new Map(), page: "dashboard", itemPage: 0, query: "", selectedIds: new Set(), pendingDeleteIds: [], busy: false };
+const thumbUrls = new Map();
+let thumbnailController;
+let thumbnailTimer;
+let fullPhotoController;
+let fullPhotoUrl;
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[ch]));
@@ -40,6 +48,7 @@ async function refresh() {
     state.movements = data.movements;
     state.me = data.me;
     state.stock = stockByItem(state.items, state.movements);
+    clampItemPage();
     render();
   } catch (error) {
     notify(error.message, "error");
@@ -108,8 +117,23 @@ function filteredItems() {
       .some((v) => String(v || "").toLowerCase().includes(q));
   });
 }
+function pageCount() { return Math.max(1, Math.ceil(filteredItems().length / PAGE_SIZE)); }
+function clampItemPage() { state.itemPage = Math.min(Math.max(0, state.itemPage), pageCount() - 1); }
+function pagedItems() { return filteredItems().slice(state.itemPage * PAGE_SIZE, (state.itemPage + 1) * PAGE_SIZE); }
+function itemPager() {
+  const total = filteredItems().length;
+  const pages = pageCount();
+  const start = Math.max(0, Math.min(state.itemPage - 2, pages - 5));
+  const numbers = Array.from({ length: Math.min(5, pages - start) }, (_, i) => start + i);
+  return `<nav class="pager ledger-pager" id="itemPager" aria-label="资产台账分页">
+    <button type="button" data-item-page="${state.itemPage - 1}" ${state.itemPage === 0 ? "disabled" : ""}>上一页</button>
+    ${numbers.map((page) => `<button type="button" data-item-page="${page}" ${page === state.itemPage ? 'aria-current="page"' : ""}>${page + 1}</button>`).join("")}
+    <button type="button" data-item-page="${state.itemPage + 1}" ${state.itemPage >= pages - 1 ? "disabled" : ""}>下一页</button>
+    <span>第 ${state.itemPage + 1} / ${pages} 页 · 共 ${total} 条</span>
+  </nav>`;
+}
 function itemRows() {
-  const rows = filteredItems();
+  const rows = pagedItems();
   if (!rows.length) return '<tr><td colspan="16" class="empty">暂无匹配的资产</td></tr>';
   return rows.map((item) => {
     const f = item.fields || {};
@@ -119,7 +143,7 @@ function itemRows() {
     return `<tr>
       <td class="select-cell"><input type="checkbox" data-select-item="${escapeHtml(item.id)}" aria-label="选择 ${escapeHtml(f.AssetCode || item.id)} ${escapeHtml(f.Title || "资产")}" ${state.selectedIds.has(String(item.id)) ? "checked" : ""} /></td>
       <td>${escapeHtml(f.AssetCode || "待生成")}</td>
-      <td><div class="item-name"><span class="thumb" data-photo="${escapeHtml(item.id)}">▧</span><span><strong>${escapeHtml(f.Title)}</strong>${String(f.Remark || "").includes(AI_NAME_MARKER) ? '<small class="ai-named-tag">AI已命名</small>' : ""}</span></div></td>
+      <td><div class="item-name">${f.PhotoDriveId && f.PhotoItemId ? `<button type="button" class="thumb" data-photo="${escapeHtml(item.id)}" data-open-photo="${escapeHtml(item.id)}" aria-label="查看${escapeHtml(f.Title || "资产")}的照片" title="点击查看原图">▧</button>` : '<span class="thumb" title="无照片">—</span>'}<span><strong>${escapeHtml(f.Title)}</strong>${String(f.Remark || "").includes(AI_NAME_MARKER) ? '<small class="ai-named-tag">AI已命名</small>' : ""}</span></div></td>
       <td>${fmt(stock)} 个</td>
       <td>${escapeHtml(f.Status || "—")}</td>
       <td>${escapeHtml(inbound)}</td>
@@ -139,8 +163,8 @@ function itemRows() {
 function itemsPage() {
   return `<section class="page">
     ${heading("资产台账", "按资产编号、名称、状态、部门、类型、分类代码、地点、管理人和备注查询。价值按单价与当前库存自动计算。", '<div class="ledger-actions"><button class="ghost ai-name-button" id="aiNameBtn">智能AI起名</button><button class="danger" id="deleteSelectedBtn" disabled>删除所选</button><button class="primary" data-open="item">新增资产</button></div>')}
-    <section class="panel table-panel"><div class="toolbar"><input id="searchInput" type="search" placeholder="搜索编号、名称、状态、部门、类型、分类代码、地点、管理人或备注" value="${escapeHtml(state.query)}" /><span>${state.items.length} 种资产</span></div>
-    <div class="table-wrap"><table><thead><tr><th class="select-cell"><input id="selectAllItems" type="checkbox" aria-label="选择当前筛选结果" /></th><th>资产编号</th><th>资产名称</th><th>当前数量</th><th>状态</th><th>入库日期</th><th>管理部门</th><th>单价</th><th>价值</th><th>资产类型</th><th>分类代码</th><th>存放地点</th><th>管理人</th><th>价值类型</th><th>备注</th><th>操作</th></tr></thead><tbody id="itemBody">${itemRows()}</tbody></table></div></section>
+    <section class="panel table-panel"><div class="toolbar"><input id="searchInput" type="search" placeholder="搜索编号、名称、状态、部门、类型、分类代码、地点、管理人或备注" value="${escapeHtml(state.query)}" /><span id="itemCount">${filteredItems().length} / ${state.items.length} 条资产</span></div>
+    <div class="table-wrap"><table><thead><tr><th class="select-cell"><input id="selectAllItems" type="checkbox" aria-label="选择当前页资产" /></th><th>资产编号</th><th>资产名称</th><th>当前数量</th><th>状态</th><th>入库日期</th><th>管理部门</th><th>单价</th><th>价值</th><th>资产类型</th><th>分类代码</th><th>存放地点</th><th>管理人</th><th>价值类型</th><th>备注</th><th>操作</th></tr></thead><tbody id="itemBody">${itemRows()}</tbody></table></div><div class="ledger-pager-wrap">${itemPager()}</div></section>
   </section>`;
 }
 function movementsPage() {
@@ -173,12 +197,15 @@ function settingsPage() {
   </section>`;
 }
 function render() {
+  cancelThumbnailLoad();
+  closeModal();
+  clampItemPage();
   const content = state.page === "settings" ? settingsPage() :
     state.page === "items" ? itemsPage() :
     state.page === "movements" ? movementsPage() : dashboard();
   shell(content);
   renderSelectionState();
-  loadThumbnails();
+  scheduleThumbnailLoad();
 }
 function renderSelectionState() {
   const aiButton = document.querySelector("#aiNameBtn");
@@ -194,28 +221,113 @@ function renderSelectionState() {
   }
   const selectAll = document.querySelector("#selectAllItems");
   if (selectAll) {
-    const ids = filteredItems().map((item) => String(item.id));
+    const ids = pagedItems().map((item) => String(item.id));
     const count = ids.filter((id) => state.selectedIds.has(id)).length;
     selectAll.checked = ids.length > 0 && count === ids.length;
     selectAll.indeterminate = count > 0 && count < ids.length;
     selectAll.disabled = state.busy || !ids.length;
   }
 }
-async function loadThumbnails() {
-  for (const item of state.items) {
-    const f = item.fields || {};
-    if (!f.PhotoDriveId || !f.PhotoItemId) continue;
-    const target = document.querySelector(`[data-photo="${CSS.escape(String(item.id))}"]`);
-    if (!target) continue;
-    const key = `${f.PhotoDriveId}/${f.PhotoItemId}`;
-    try {
-      if (!photoUrls.has(key)) photoUrls.set(key, URL.createObjectURL(await getPhotoBlob(f.PhotoDriveId, f.PhotoItemId)));
-      target.innerHTML = `<img src="${photoUrls.get(key)}" alt="" />`;
-    } catch { target.title = "照片暂时无法读取"; }
+function cancelThumbnailLoad() {
+  clearTimeout(thumbnailTimer);
+  thumbnailController?.abort();
+  thumbnailController = undefined;
+}
+function rememberThumbnail(key, blob) {
+  if (thumbUrls.has(key)) return thumbUrls.get(key);
+  const url = URL.createObjectURL(blob);
+  thumbUrls.set(key, url);
+  while (thumbUrls.size > 40) {
+    const oldest = thumbUrls.keys().next().value;
+    URL.revokeObjectURL(thumbUrls.get(oldest));
+    thumbUrls.delete(oldest);
   }
+  return url;
+}
+function scheduleThumbnailLoad() {
+  cancelThumbnailLoad();
+  if (state.page === "items" && state.me) thumbnailTimer = setTimeout(loadThumbnails, 120);
+}
+async function loadThumbnails() {
+  const controller = new AbortController();
+  thumbnailController = controller;
+  const userId = state.me?.id;
+  const items = pagedItems().filter((item) => item.fields?.PhotoDriveId && item.fields?.PhotoItemId);
+  let next = 0;
+  async function worker() {
+    while (next < items.length && !controller.signal.aborted) {
+      const item = items[next++];
+      const f = item.fields;
+      const key = `${userId}/${f.PhotoDriveId}/${f.PhotoItemId}`;
+      const target = document.querySelector(`[data-photo="${CSS.escape(String(item.id))}"]`);
+      if (!target) continue;
+      try {
+        let url = thumbUrls.get(key);
+        if (!url) {
+          let blob = await cachedThumbnail(userId, f.PhotoDriveId, f.PhotoItemId);
+          if (!blob && !controller.signal.aborted) {
+            blob = await getPhotoThumbnailBlob(f.PhotoDriveId, f.PhotoItemId, controller.signal);
+            if (blob?.type?.startsWith("image/")) saveThumbnail(userId, f.PhotoDriveId, f.PhotoItemId, blob);
+          }
+          if (controller.signal.aborted || !blob?.type?.startsWith("image/")) continue;
+          url = rememberThumbnail(key, blob);
+        }
+        if (!controller.signal.aborted && target.isConnected) {
+          const img = document.createElement("img");
+          img.src = url;
+          img.alt = "";
+          target.replaceChildren(img);
+        }
+      } catch (error) {
+        if (error.name !== "AbortError") target.title = "缩略图暂时无法读取，点击可查看原图";
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
+}
+function renderItemTable() {
+  clampItemPage();
+  document.querySelector("#itemBody").innerHTML = itemRows();
+  document.querySelector("#itemPager").outerHTML = itemPager();
+  document.querySelector("#itemCount").textContent = `${filteredItems().length} / ${state.items.length} 条资产`;
+  renderSelectionState();
+  scheduleThumbnailLoad();
+}
+function closeModal() {
+  fullPhotoController?.abort();
+  fullPhotoController = undefined;
+  if (fullPhotoUrl) URL.revokeObjectURL(fullPhotoUrl);
+  fullPhotoUrl = undefined;
+  const host = document.querySelector("#modalHost");
+  if (host) host.innerHTML = "";
 }
 function modal(title, inner) {
+  closeModal();
   document.querySelector("#modalHost").innerHTML = `<div class="modal-backdrop"><div class="modal"><div class="modal-head"><h2>${title}</h2><button class="icon-btn" data-close aria-label="关闭">×</button></div>${inner}</div></div>`;
+}
+async function openPhoto(itemId) {
+  const item = state.items.find((entry) => String(entry.id) === String(itemId));
+  const f = item?.fields || {};
+  if (!f.PhotoDriveId || !f.PhotoItemId) return;
+  modal(escapeHtml(f.Title || "资产照片"), '<div class="photo-viewer" id="photoViewer" role="status">正在读取原图…</div>');
+  const controller = new AbortController();
+  fullPhotoController = controller;
+  try {
+    const blob = await getPhotoBlob(f.PhotoDriveId, f.PhotoItemId, controller.signal);
+    if (controller.signal.aborted) return;
+    if (!blob.type.startsWith("image/")) throw new Error("照片格式无法预览。");
+    const viewer = document.querySelector("#photoViewer");
+    if (!viewer) return;
+    fullPhotoUrl = URL.createObjectURL(blob);
+    const extension = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
+    const name = `${String(f.AssetCode || `asset-${item.id}`).replace(/[^\w\u4e00-\u9fff-]/g, "_")}.${extension}`;
+    viewer.innerHTML = `<img src="${fullPhotoUrl}" alt="${escapeHtml(f.Title || "资产照片")}" /><div class="photo-viewer-actions"><a class="primary" href="${fullPhotoUrl}" download="${escapeHtml(name)}">下载原图</a><small>手机上也可长按图片保存</small></div>`;
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      const viewer = document.querySelector("#photoViewer");
+      if (viewer) viewer.textContent = `照片读取失败：${error.message}`;
+    }
+  }
 }
 function aiNamingTargets() {
   const selectedMode = state.page === "items" && state.selectedIds.size > 0;
@@ -344,7 +456,7 @@ async function performDeletion() {
     }
     for (const id of deleted) state.selectedIds.delete(id);
     state.pendingDeleteIds = [];
-    document.querySelector("#modalHost").innerHTML = "";
+    closeModal();
     if (deleted.length) {
       state.items = state.items.filter((item) => !deleted.includes(String(item.id)));
       state.stock = stockByItem(state.items, state.movements);
@@ -393,7 +505,13 @@ root.addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button || state.busy) return;
   if (button.dataset.page) { state.page = button.dataset.page; render(); return; }
-  if (button.dataset.close !== undefined) { document.querySelector("#modalHost").innerHTML = ""; return; }
+  if (button.dataset.itemPage !== undefined) {
+    const next = Number(button.dataset.itemPage);
+    if (Number.isInteger(next) && next >= 0 && next < pageCount()) { state.itemPage = next; renderItemTable(); }
+    return;
+  }
+  if (button.dataset.openPhoto) { await openPhoto(button.dataset.openPhoto); return; }
+  if (button.dataset.close !== undefined) { closeModal(); return; }
   if (button.dataset.open === "item") { itemForm(); return; }
   if (button.dataset.open === "movement") { movementForm(); return; }
   if (button.dataset.editItem) { itemForm(state.items.find(x => String(x.id) === button.dataset.editItem)); return; }
@@ -403,12 +521,12 @@ root.addEventListener("click", async (event) => {
   if (button.id === "refreshBtn") { await refresh(); return; }
   if (button.id === "resetConfigBtn") { resetConfig(); render(); notify("已恢复团队默认连接设置。", "success"); return; }
   if (button.id === "signInBtn") { try { if (await signIn()) await refresh(); } catch(e) { notify(e.message,"error"); } return; }
-  if (button.id === "signOutBtn") { try { await signOut(); state.me=null; state.items=[]; state.movements=[]; state.stock=new Map(); state.selectedIds.clear(); state.pendingDeleteIds=[]; render(); } catch(e) { notify(e.message,"error"); } }
+  if (button.id === "signOutBtn") { try { await signOut(); await clearThumbnailCache(); for (const url of thumbUrls.values()) URL.revokeObjectURL(url); thumbUrls.clear(); state.me=null; state.items=[]; state.movements=[]; state.stock=new Map(); state.selectedIds.clear(); state.pendingDeleteIds=[]; render(); } catch(e) { notify(e.message,"error"); } }
 });
 root.addEventListener("change", (event) => {
   const target = event.target;
   if (target.id === "selectAllItems") {
-    for (const item of filteredItems()) {
+    for (const item of pagedItems()) {
       if (target.checked) state.selectedIds.add(String(item.id));
       else state.selectedIds.delete(String(item.id));
     }
@@ -427,19 +545,18 @@ document.addEventListener("click", async (event) => {
   if (button?.id === "confirmDeleteBtn") { await performDeletion(); return; }
   if (event.target.classList?.contains("modal-backdrop")) {
     state.pendingDeleteIds = [];
-    document.querySelector("#modalHost").innerHTML = "";
+    closeModal();
   }
   if (button?.dataset.close !== undefined) {
     state.pendingDeleteIds = [];
-    document.querySelector("#modalHost").innerHTML = "";
+    closeModal();
   }
 });
 document.addEventListener("input", (event) => {
   if (event.target.id === "searchInput") {
     state.query = event.target.value;
-    document.querySelector("#itemBody").innerHTML = itemRows();
-    renderSelectionState();
-    loadThumbnails();
+    state.itemPage = 0;
+    renderItemTable();
   }
 });
 document.addEventListener("submit", async (event) => {
@@ -505,7 +622,7 @@ document.addEventListener("submit", async (event) => {
         try { await uploadPhoto(photo,saved.id); }
         catch(e) { photoError = e.message; }
       }
-      document.querySelector("#modalHost").innerHTML = "";
+      closeModal();
       await refresh();
       const warnings = [saved.assetCodeError && `资产编号写入失败：${saved.assetCodeError}`, movementError && `出入库记录写入失败：${movementError}`, photoError && `照片上传失败：${photoError}`].filter(Boolean);
       notify(warnings.length ? `资产已保存，但${warnings.join("；")}` : "资产已保存", warnings.length ? "error" : "success");
@@ -529,7 +646,7 @@ document.addEventListener("submit", async (event) => {
           Note: String(data.get("Note")||"").trim(),
         });
       } catch (error) { movementError = error.message; }
-      document.querySelector("#modalHost").innerHTML = "";
+      closeModal();
       await refresh();
       notify(movementError ? `数量已更新，但出入库记录写入失败：${movementError}` : "出入库记录已保存", movementError ? "error" : "success");
     }
