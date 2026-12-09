@@ -33,6 +33,40 @@ export async function uploadKeyInPhoto(file) {
   return graph(path, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
 }
 
+export async function isKeyInPhotoFolderOwner() {
+  const ownDrive = await graph("/me/drive?$select=id");
+  return Boolean(ownDrive?.id && ownDrive.id === getConfig().driveId);
+}
+
+export async function listKeyInPhotoPermissions() {
+  const { driveId, photoFolderId } = getConfig();
+  let path = `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(photoFolderId)}/permissions`;
+  const permissions = [];
+  while (path) {
+    if (path.startsWith("https://") && new URL(path).origin !== "https://graph.microsoft.com") {
+      throw new Error("Microsoft Graph 权限分页地址无效。");
+    }
+    const page = await graph(path);
+    permissions.push(...(page.value || []));
+    path = page["@odata.nextLink"] || "";
+  }
+  return permissions;
+}
+
+export async function allowKeyInUploader(email) {
+  const { driveId, photoFolderId } = getConfig();
+  const path = `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(photoFolderId)}/invite`;
+  const result = await graph(path, {
+    method: "POST",
+    body: JSON.stringify({
+      recipients: [{ email }], roles: ["write"], requireSignIn: true, sendInvitation: false,
+    }),
+  });
+  const failed = result.value?.find((permission) => permission.error);
+  if (failed) throw new Error(`OneDrive 授权失败：${failed.error.message || failed.error.code || "请检查邮箱和共享策略"}`);
+  return result;
+}
+
 function chinaDate() {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
