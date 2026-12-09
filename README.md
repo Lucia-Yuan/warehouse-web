@@ -6,6 +6,8 @@
 - 页面：https://lucia-yuan.github.io/warehouse-web/home-v6.html
 - 快速录入页面：https://lucia-yuan.github.io/warehouse-web/key-in-v6.html
 
+项目交接：[给使用者的项目说明](docs/PROJECT_OVERVIEW.md) · [给后续 AI / 开发者的复刻指南](docs/REBUILD_GUIDE_FOR_AI.md)
+
 页面不保存库存数据、照片、密码或应用密钥。每位使用者通过自己的 Microsoft 365 工作账号登录；微软登录缓存保存在当前浏览器，MSAL 在访问令牌过期时尝试静默续期。组织登录策略或浏览器清理缓存仍可能要求重新验证。
 
 ## 快速录入 Key In
@@ -83,4 +85,4 @@ pnpm run dev
 
 ## 使用边界
 
-Microsoft 365 登录和两个 Lists 的读取已在工作账号下验证；其他同事仍需管理员分配应用访问权限，并获得两个 Lists 和照片文件夹的相应权限。照片上传与资产写入尚未做实际写入验证。多人同时出库时，浏览器端检查无法保证原子性；正式启用并发出库前，需要增加统一的服务端或自动化流程校验。照片文件夹由 OneDrive 所有者维护，所有者账号停用会影响照片访问。
+Microsoft 365 登录、两个 Lists 的读取和 Key In 实际录入已有工作账号使用记录；其他同事仍需管理员分配应用访问权限，并获得两个 Lists 和照片文件夹的相应权限。多人同时出库时，浏览器端检查无法保证原子性；正式启用并发出库前，需要增加统一的服务端或自动化流程校验。照片文件夹由 OneDrive 所有者维护，所有者账号停用会影响照片访问。

@@ -1,4 +1,4 @@
-// Public identifiers only. The OpenAI API key is stored in the Worker secret.
+// Public endpoint only. Worker authentication and AI bindings are configured in Cloudflare.
 const DEFAULTS = Object.freeze({ endpoint: "https://warehouse-ai-name.luluu22235.workers.dev" });
 const KEY = "warehouse-ai-config-v1";
 
