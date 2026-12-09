@@ -4,6 +4,7 @@ import "./ai-name.css";
 import "./pager.css";
 import "./ledger-photos.css";
 import { cachedThumbnail, saveThumbnail, clearThumbnailCache } from "./photo-thumb-cache.js";
+import { photoDownloadName, remarkWithRecorder, newestAssetsFirst } from "./asset-metadata.js";
 import { getAiConfig, saveAiConfig, isAiConfigured } from "./ai-config.js";
 import { AI_NAME_MARKER, isPendingAiName, withAiNameMarker, imageToJpegDataUrl, suggestAiNameAndType } from "./ai-name.js";
 import {
@@ -111,11 +112,11 @@ function dashboard() {
 }
 function filteredItems() {
   const q = state.query.trim().toLowerCase();
-  return state.items.filter((item) => {
+  return newestAssetsFirst(state.items.filter((item) => {
     const f = item.fields || {};
     return [f.AssetCode, f.Title, f.Status, f.Department, f.AssetType, f.AssetTypeCode, f.Location, f.Manager, f.ValueType, f.Remark]
       .some((v) => String(v || "").toLowerCase().includes(q));
-  });
+  }));
 }
 function pageCount() { return Math.max(1, Math.ceil(filteredItems().length / PAGE_SIZE)); }
 function clampItemPage() { state.itemPage = Math.min(Math.max(0, state.itemPage), pageCount() - 1); }
@@ -155,7 +156,7 @@ function itemRows() {
       <td>${escapeHtml(f.Location || "—")}</td>
       <td>${escapeHtml(f.Manager || "—")}</td>
       <td>${escapeHtml(f.ValueType || "—")}</td>
-      <td>${escapeHtml(f.Remark || "—")}</td>
+      <td class="remark-cell">${escapeHtml(f.Remark || "—")}</td>
       <td><div class="row-actions"><button class="text-btn" data-move-item="${escapeHtml(item.id)}">出入库</button><button class="text-btn" data-edit-item="${escapeHtml(item.id)}">编辑</button></div></td>
     </tr>`;
   }).join("");
@@ -319,8 +320,7 @@ async function openPhoto(itemId) {
     const viewer = document.querySelector("#photoViewer");
     if (!viewer) return;
     fullPhotoUrl = URL.createObjectURL(blob);
-    const extension = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
-    const name = `${String(f.AssetCode || `asset-${item.id}`).replace(/[^\w\u4e00-\u9fff-]/g, "_")}.${extension}`;
+    const name = photoDownloadName(f, blob.type);
     viewer.innerHTML = `<img src="${fullPhotoUrl}" alt="${escapeHtml(f.Title || "资产照片")}" /><div class="photo-viewer-actions"><a class="primary" href="${fullPhotoUrl}" download="${escapeHtml(name)}">下载原图</a><small>手机上也可长按图片保存</small></div>`;
   } catch (error) {
     if (error.name !== "AbortError") {
@@ -594,6 +594,7 @@ document.addEventListener("submit", async (event) => {
         fields.AssetTypeCode = category.code;
       }
       const id = form.dataset.id;
+      if (!id) fields.Remark = remarkWithRecorder(fields.Remark, state.me?.userPrincipalName);
       if (id) {
         const existing = state.items.find((item) => String(item.id) === id);
         if (existing && !existing.fields?.AssetCode) fields.AssetCode = assetCode(existing);

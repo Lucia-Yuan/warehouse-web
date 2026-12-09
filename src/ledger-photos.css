@@ -1,6 +1,7 @@
 .ledger-pager-wrap { padding: 0 20px 20px; }
 .ledger-pager { margin-top: 4px; }
 .ledger-pager button:disabled { cursor: default; }
+.remark-cell { white-space: pre-line; }
 .item-name button.thumb { border: 0; padding: 0; cursor: zoom-in; }
 .item-name button.thumb:hover { outline: 2px solid #176555; outline-offset: 2px; }
 .photo-viewer { min-height: 120px; color: #587169; text-align: center; }

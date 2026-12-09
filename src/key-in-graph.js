@@ -2,6 +2,7 @@ import {
   getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession, graph,
   createItem, createMovement,
 } from "./graph.js";
+import { remarkWithRecorder } from "./asset-metadata.js";
 
 export const getKeyInConfig = getConfig;
 export const saveKeyInConfig = saveConfig;
@@ -74,7 +75,7 @@ function chinaDate() {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-export async function createKeyInEntry({ quantity, unitPrice, location, photo, operator }) {
+export async function createKeyInEntry({ quantity, unitPrice, location, photo, operator, recorder }) {
   const config = getConfig();
   const item = await createItem({
     Title: "待命名",
@@ -85,7 +86,7 @@ export async function createKeyInEntry({ quantity, unitPrice, location, photo, o
     Location: location,
     PhotoDriveId: config.driveId,
     PhotoItemId: photo.id,
-    Remark: "由 Key In 快速录入，待补全资产信息",
+    Remark: remarkWithRecorder("由 Key In 快速录入，待补全资产信息", recorder),
   });
   let movementError = null;
   try {

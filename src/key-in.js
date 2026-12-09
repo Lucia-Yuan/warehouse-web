@@ -311,7 +311,7 @@ function bindEvents() {
       }
       if (!uploaded.id) throw new Error("OneDrive 未返回照片文件 ID，未创建台账记录。");
       message("照片已上传，正在保存资产和首次入库…");
-      const result = await createKeyInEntry({ quantity: Number(quantity), unitPrice: Number(unitPrice), location: place, photo: uploaded, operator: state.account?.name || state.account?.username || "" });
+      const result = await createKeyInEntry({ quantity: Number(quantity), unitPrice: Number(unitPrice), location: place, photo: uploaded, operator: state.account?.name || state.account?.username || "", recorder: state.account?.username || "" });
       uploaded = undefined;
       form.reset();
       if (state.preview) URL.revokeObjectURL(state.preview);
