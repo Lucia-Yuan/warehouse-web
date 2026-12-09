@@ -41,7 +41,7 @@ export async function imageToJpegDataUrl(blob) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export async function suggestAiName(imageDataUrl, providedToken = "", previousName = "", signal) {
+export async function suggestAiNameAndType(imageDataUrl, providedToken = "", previousName = "", signal) {
   const config = getAiConfig();
   if (!isAiConfigured(config)) throw new Error("智能AI起名后台地址尚未配置。");
   const accessToken = providedToken || await graphAccessToken();
@@ -60,5 +60,6 @@ export async function suggestAiName(imageDataUrl, providedToken = "", previousNa
   }
   const name = String(result.name || "").trim();
   if (!name || name.length > 40 || !/\p{Script=Han}/u.test(name)) throw new Error("AI 未能生成可靠的中文名称。");
-  return name;
+  const typeHint = String(result.typeHint || "").trim();
+  return { name, typeHint };
 }

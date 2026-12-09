@@ -2,7 +2,7 @@ import "./style.css";
 import "./delete.css";
 import "./ai-name.css";
 import { getAiConfig, saveAiConfig, isAiConfigured } from "./ai-config.js";
-import { AI_NAME_MARKER, isPendingAiName, withAiNameMarker, imageToJpegDataUrl, suggestAiName } from "./ai-name.js";
+import { AI_NAME_MARKER, isPendingAiName, withAiNameMarker, imageToJpegDataUrl, suggestAiNameAndType } from "./ai-name.js";
 import {
   getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession,
   loadData, createItem, updateItem, deleteItem, createMovement,
@@ -104,13 +104,13 @@ function filteredItems() {
   const q = state.query.trim().toLowerCase();
   return state.items.filter((item) => {
     const f = item.fields || {};
-    return [f.AssetCode, f.Title, f.Status, f.Department, f.AssetType, f.Location, f.Manager, f.ValueType, f.Remark]
+    return [f.AssetCode, f.Title, f.Status, f.Department, f.AssetType, f.AssetTypeCode, f.Location, f.Manager, f.ValueType, f.Remark]
       .some((v) => String(v || "").toLowerCase().includes(q));
   });
 }
 function itemRows() {
   const rows = filteredItems();
-  if (!rows.length) return '<tr><td colspan="15" class="empty">暂无匹配的资产</td></tr>';
+  if (!rows.length) return '<tr><td colspan="16" class="empty">暂无匹配的资产</td></tr>';
   return rows.map((item) => {
     const f = item.fields || {};
     const stock = Number(state.stock.get(String(item.id)) || 0);
@@ -127,6 +127,7 @@ function itemRows() {
       <td>¥${fmt(f.UnitPrice)}</td>
       <td>¥${fmt(value)}</td>
       <td>${escapeHtml(f.AssetType || "—")}</td>
+      <td>${escapeHtml(f.AssetTypeCode || "—")}</td>
       <td>${escapeHtml(f.Location || "—")}</td>
       <td>${escapeHtml(f.Manager || "—")}</td>
       <td>${escapeHtml(f.ValueType || "—")}</td>
@@ -137,9 +138,9 @@ function itemRows() {
 }
 function itemsPage() {
   return `<section class="page">
-    ${heading("资产台账", "按资产编号、名称、状态、部门、类型、地点、管理人和备注查询。价值按单价与当前库存自动计算。", '<div class="ledger-actions"><button class="ghost ai-name-button" id="aiNameBtn">智能AI起名</button><button class="danger" id="deleteSelectedBtn" disabled>删除所选</button><button class="primary" data-open="item">新增资产</button></div>')}
-    <section class="panel table-panel"><div class="toolbar"><input id="searchInput" type="search" placeholder="搜索编号、名称、状态、部门、类型、地点、管理人或备注" value="${escapeHtml(state.query)}" /><span>${state.items.length} 种资产</span></div>
-    <div class="table-wrap"><table><thead><tr><th class="select-cell"><input id="selectAllItems" type="checkbox" aria-label="选择当前筛选结果" /></th><th>资产编号</th><th>资产名称</th><th>当前数量</th><th>状态</th><th>入库日期</th><th>管理部门</th><th>单价</th><th>价值</th><th>资产类型</th><th>存放地点</th><th>管理人</th><th>价值类型</th><th>备注</th><th>操作</th></tr></thead><tbody id="itemBody">${itemRows()}</tbody></table></div></section>
+    ${heading("资产台账", "按资产编号、名称、状态、部门、类型、分类代码、地点、管理人和备注查询。价值按单价与当前库存自动计算。", '<div class="ledger-actions"><button class="ghost ai-name-button" id="aiNameBtn">智能AI起名</button><button class="danger" id="deleteSelectedBtn" disabled>删除所选</button><button class="primary" data-open="item">新增资产</button></div>')}
+    <section class="panel table-panel"><div class="toolbar"><input id="searchInput" type="search" placeholder="搜索编号、名称、状态、部门、类型、分类代码、地点、管理人或备注" value="${escapeHtml(state.query)}" /><span>${state.items.length} 种资产</span></div>
+    <div class="table-wrap"><table><thead><tr><th class="select-cell"><input id="selectAllItems" type="checkbox" aria-label="选择当前筛选结果" /></th><th>资产编号</th><th>资产名称</th><th>当前数量</th><th>状态</th><th>入库日期</th><th>管理部门</th><th>单价</th><th>价值</th><th>资产类型</th><th>分类代码</th><th>存放地点</th><th>管理人</th><th>价值类型</th><th>备注</th><th>操作</th></tr></thead><tbody id="itemBody">${itemRows()}</tbody></table></div></section>
   </section>`;
 }
 function movementsPage() {
@@ -165,7 +166,7 @@ function settingsPage() {
     <section class="panel settings-panel"><div class="setup-intro"><strong>管理员设置</strong><p>仅在排查连接问题或更换 Microsoft 365 资源时修改以下标识。自定义设置只保存在当前浏览器。</p></div>
     <form id="settingsForm" class="form-grid">${fields.map(([key,label]) => `<label>${label}<input name="${key}" value="${escapeHtml(c[key] || "")}" required autocomplete="off" /></label>`).join("")}
     <div class="form-actions"><button class="primary" type="submit">保存设置并连接</button><button class="ghost" type="button" id="resetConfigBtn">恢复团队默认设置</button></div></form></section>
-    <section class="panel settings-panel ai-settings-panel"><div class="setup-intro"><strong>智能AI起名设置</strong><p>后台地址已为团队预置。使用现有 Microsoft 365 登录核对身份；OpenAI 密钥只保存在后台。</p></div>
+    <section class="panel settings-panel ai-settings-panel"><div class="setup-intro"><strong>智能AI起名设置</strong><p>后台地址已为团队预置。使用现有 Microsoft 365 登录核对身份，由 Cloudflare Workers AI 识别照片。</p></div>
       <form id="aiSettingsForm" class="form-grid"><label>AI 后台地址<input name="endpoint" type="url" placeholder="https://...workers.dev" value="${escapeHtml(ai.endpoint)}" autocomplete="off" /></label>
       <div class="form-actions"><button class="primary" type="submit">保存 AI 设置</button></div></form>
       <p class="form-hint">当前登录用户 ID：${escapeHtml(state.me?.id || "登录后显示")}</p></section>
@@ -241,7 +242,7 @@ function openAiNaming() {
     : `每条约 30–60 秒，${targets.length} 条总计约 ${Math.ceil(targets.length * 30 / 60)}–${targets.length} 分钟`;
   modal("智能AI起名", `<p class="delete-intro">${selectedMode
       ? `本次仅为选中的 ${targets.length} 条资产重新起名，已有名称会被新名称覆盖。`
-      : `本次为 ${targets.length} 条“待命名”资产起名，已命名的记录会自动跳过。`}成功后写回台账；识别或写入失败的记录保持原样。</p>
+      : `本次为 ${targets.length} 条“待命名”资产起名，已命名的记录会自动跳过。`}成功后同时写入资产类型及模板分类代码；无法匹配分类或写入失败的记录保持原样。</p>
     ${missingPhotos ? `<p class="ai-setup-note">所选资产中有 ${missingPhotos} 条没有照片，本次会跳过。</p>` : ""}
     <p class="ai-estimate">${estimate}；网络繁忙时可能更久。</p>
     <ul class="delete-list">${targets.slice(0, 30).map((item) => `<li><strong>${escapeHtml(item.fields?.AssetCode || `清单 ID ${item.id}`)}</strong><span>${escapeHtml(item.fields?.Title || "待命名")}</span><small>${escapeHtml(item.fields?.Location || "位置未填写")}</small></li>`).join("")}</ul>
@@ -266,6 +267,7 @@ async function runAiNaming() {
   let unattempted = 0;
   try {
     const accessToken = await graphAccessToken();
+    const { matchAssetType } = await import("./asset-type-match.js");
     for (let index = 0; index < targets.length; index++) {
       const item = targets[index];
       current = index + 1;
@@ -277,18 +279,24 @@ async function runAiNaming() {
       try {
         const image = await imageToJpegDataUrl(await getPhotoBlob(item.fields.PhotoDriveId, item.fields.PhotoItemId, controller.signal));
         const previousName = selectedMode && item.fields?.Title !== "待命名" ? String(item.fields?.Title || "") : "";
-        const name = await suggestAiName(image, accessToken, previousName, controller.signal);
+        const { name, typeHint } = await suggestAiNameAndType(image, accessToken, previousName, controller.signal);
         if (previousName && name === previousName) throw new Error("AI 返回了相同名称，原名称已保留。请稍后重试或手动编辑。");
+        const category = matchAssetType(name, typeHint);
+        if (!category) throw new Error("无法可靠匹配模板中的资产分类和代码，原记录已保留，请人工核对。");
         phase = `正在保存 ${current}/${targets.length}：${label}`;
         showProgress();
         const remark = withAiNameMarker(item.fields?.Remark);
         await updateItem(item.id, {
           Title: name,
+          AssetType: category.name,
+          AssetTypeCode: category.code,
           Remark: remark,
         }, item.eTag, controller.signal);
         item.fields.Title = name;
+        item.fields.AssetType = category.name;
+        item.fields.AssetTypeCode = category.code;
         item.fields.Remark = remark;
-        successes.push(`${label} → ${name}`);
+        successes.push(`${label} → ${name}｜${category.name}（${category.code}）`);
       } catch (error) {
         failures.push(`${label}：${error.name === "AbortError" ? "处理超过 2 分钟，状态未确认；请刷新台账后再重试。" : error.message}`);
         if ([401, 403, 429, 503].includes(error.status)) {
@@ -362,6 +370,7 @@ function itemForm(item = null) {
       <label>单价<input name="UnitPrice" type="number" min="0" step="0.01" value="${escapeHtml(f.UnitPrice ?? 0)}" /></label>
       <label>价值<input value="按单价 × 当前库存自动计算" disabled /></label>
       <label>资产类型<input name="AssetType" value="${escapeHtml(f.AssetType || "")}" /></label>
+      <label>分类代码<input name="AssetTypeCode" value="${escapeHtml(f.AssetTypeCode || "")}" placeholder="如 A05010301" maxlength="9" /></label>
       <label>存放地点<input name="Location" value="${escapeHtml(f.Location || "")}" /></label>
       <label>管理人<input name="Manager" value="${escapeHtml(f.Manager || "")}" /></label>
       <label>价值类型<input name="ValueType" value="${escapeHtml(f.ValueType || "")}" /></label>
@@ -453,12 +462,20 @@ document.addEventListener("submit", async (event) => {
       render();
       notify("AI 设置已保存在当前浏览器。", "success");
     } else if (form.id === "itemForm") {
-      const fields = Object.fromEntries(["Title","Status","Department","AssetType","Location","Manager","ValueType","Remark"]
+      const fields = Object.fromEntries(["Title","Status","Department","AssetType","AssetTypeCode","Location","Manager","ValueType","Remark"]
         .map(k=>[k,String(data.get(k)||"").trim()]));
       fields.InboundDate = String(data.get("InboundDate") || "").trim() || null;
       fields.UnitPrice = Number(data.get("UnitPrice") || 0);
       if (!fields.Title) throw new Error("请填写资产名称。");
       if (!Number.isFinite(fields.UnitPrice) || fields.UnitPrice < 0) throw new Error("单价必须为非负数。");
+      if (fields.AssetTypeCode) {
+        const { assetTypeByCode } = await import("./asset-type-match.js");
+        const category = assetTypeByCode(fields.AssetTypeCode);
+        if (!category) throw new Error("分类代码不在资产分类模板中，请核对后填写。");
+        if (fields.AssetType && fields.AssetType !== category.name) throw new Error(`分类代码 ${category.code} 对应“${category.name}”，请核对资产类型。`);
+        fields.AssetType = category.name;
+        fields.AssetTypeCode = category.code;
+      }
       const id = form.dataset.id;
       if (id) {
         const existing = state.items.find((item) => String(item.id) === id);

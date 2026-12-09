@@ -21,6 +21,6 @@
 
 ## 发布与测试
 
-修改 `worker/src/index.js` 后，在 Cloudflare 编辑器更新并部署同名 Worker。网页代码单独推送到 GitHub 的 `main` 分支，由 GitHub Actions 发布。登录仓库主页后，未选中记录时点击“智能AI起名”会处理所有未命名记录；在资产台账中勾选记录后点击，则只为选中且有照片的记录重新起名。重新起名时旧名称只用于提示模型避免重复；若模型仍给出相同名称，网页保留原名称。识别成功后，网页会更新 Microsoft List 的 `Title` 和 `Remark`；未识别或失败的记录保持原样。
+修改 `worker/src/index.js` 后，在 Cloudflare 编辑器更新并部署同名 Worker。网页代码单独推送到 GitHub 的 `main` 分支，由 GitHub Actions 发布。登录仓库主页后，未选中记录时点击“智能AI起名”会处理所有未命名记录；在资产台账中勾选记录后点击，则只为选中且有照片的记录重新起名。重新起名时旧名称只用于提示模型避免重复；若模型仍给出相同名称，网页保留原名称。模型返回中文名称和类别关键词；网页按照 `src/asset-types.json` 中的模板分类确定代码，并更新 Microsoft List 的 `Title`、`AssetType`、`AssetTypeCode` 和 `Remark`。无法匹配分类或写入失败的记录保持原样。
 
 本地检查 Worker：`node --test worker/test/index.test.js`。
