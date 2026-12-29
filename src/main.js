@@ -7,6 +7,7 @@ import { cachedThumbnail, saveThumbnail, clearThumbnailCache } from "./photo-thu
 import { photoDownloadName, remarkWithRecorder, newestAssetsFirst } from "./asset-metadata.js";
 import { getAiConfig, saveAiConfig, isAiConfigured } from "./ai-config.js";
 import { AI_NAME_MARKER, isPendingAiName, withAiNameMarker, imageToJpegDataUrl, suggestAiNameAndType } from "./ai-name.js";
+import { assetTypeByCode, matchAssetType, unclassifiedApplianceCategory } from "./asset-type-match.js";
 import {
   getConfig, saveConfig, resetConfig, isConfigured, signIn, signOut, restoreSession,
   loadData, createItem, updateItem, deleteItem, createMovement,
@@ -163,7 +164,7 @@ function itemRows() {
 }
 function itemsPage() {
   return `<section class="page">
-    ${heading("资产台账", "按资产编号、名称、状态、部门、类型、分类代码、地点、管理人和备注查询。价值按单价与当前库存自动计算。", '<div class="ledger-actions"><button class="ghost ai-name-button" id="aiNameBtn">智能AI起名</button><button class="danger" id="deleteSelectedBtn" disabled>删除所选</button><button class="primary" data-open="item">新增资产</button></div>')}
+    ${heading("资产台账", "按资产编号、名称、状态、部门、类型、分类代码、地点、管理人和备注查询。价值按单价与当前库存自动计算。", '<div class="ledger-actions"><button class="ghost ai-name-button" id="aiNameBtn">智能AI起名</button><button class="ghost" id="repairApplianceBtn">补全家电分类</button><button class="danger" id="deleteSelectedBtn" disabled>删除所选</button><button class="primary" data-open="item">新增资产</button></div>')}
     <section class="panel table-panel"><div class="toolbar"><input id="searchInput" type="search" placeholder="搜索编号、名称、状态、部门、类型、分类代码、地点、管理人或备注" value="${escapeHtml(state.query)}" /><span id="itemCount">${filteredItems().length} / ${state.items.length} 条资产</span></div>
     <div class="table-wrap"><table><thead><tr><th class="select-cell"><input id="selectAllItems" type="checkbox" aria-label="选择当前页资产" /></th><th>资产编号</th><th>资产名称</th><th>当前数量</th><th>状态</th><th>入库日期</th><th>管理部门</th><th>单价</th><th>价值</th><th>资产类型</th><th>分类代码</th><th>存放地点</th><th>管理人</th><th>价值类型</th><th>备注</th><th>操作</th></tr></thead><tbody id="itemBody">${itemRows()}</tbody></table></div><div class="ledger-pager-wrap">${itemPager()}</div></section>
   </section>`;
@@ -214,6 +215,12 @@ function renderSelectionState() {
     const selectedMode = state.page === "items" && state.selectedIds.size > 0;
     aiButton.textContent = selectedMode ? `智能AI起名（所选 ${state.selectedIds.size} 条）` : "智能AI起名";
     aiButton.disabled = state.busy || (!selectedMode && !state.items.some(isPendingAiName));
+  }
+  const repairButton = document.querySelector("#repairApplianceBtn");
+  if (repairButton) {
+    const count = applianceRepairTargets().length;
+    repairButton.textContent = `补全家电分类（${count}）`;
+    repairButton.disabled = state.busy || !count;
   }
   const deleteButton = document.querySelector("#deleteSelectedBtn");
   if (deleteButton) {
@@ -337,6 +344,43 @@ function aiNamingTargets() {
   const targets = candidates.filter((item) => item.fields?.PhotoDriveId && item.fields?.PhotoItemId);
   return { selectedMode, targets, missingPhotos: candidates.length - targets.length };
 }
+function applianceRepairTargets() {
+  return state.items.map((item) => ({ item, category: unclassifiedApplianceCategory(item.fields) }))
+    .filter(({ category }) => category);
+}
+function openApplianceRepair() {
+  const targets = applianceRepairTargets();
+  if (!targets.length) { notify("没有需要补全分类的家电。", "info"); return; }
+  modal("补全家电分类", `<p class="delete-intro">将为 ${targets.length} 条已有名称的家电补上模板中的资产类型和分类代码。原名称、数量、照片及备注保持不变；无需重新识图。</p>
+    <ul class="delete-list">${targets.slice(0, 30).map(({ item, category }) => `<li><strong>${escapeHtml(item.fields.Title)}</strong><span>${escapeHtml(category.name)}（${category.code}）</span></li>`).join("")}</ul>
+    ${targets.length > 30 ? `<p class="form-hint">另有 ${targets.length - 30} 条未在此窗口列出。</p>` : ""}
+    <div class="form-actions"><button class="ghost" type="button" data-close>取消</button><button class="primary" type="button" id="confirmApplianceRepairBtn">确认补全</button></div>`);
+}
+async function runApplianceRepair() {
+  const targets = applianceRepairTargets();
+  if (!targets.length) return;
+  setBusy(true);
+  const successes = [];
+  const failures = [];
+  try {
+    for (const { item, category } of targets) {
+      try {
+        await updateItem(item.id, { AssetType: category.name, AssetTypeCode: category.code }, item.eTag);
+        item.fields.AssetType = category.name;
+        item.fields.AssetTypeCode = category.code;
+        successes.push(`${item.fields.Title} → ${category.name}（${category.code}）`);
+      } catch (error) {
+        failures.push(`${item.fields.Title}：${error.message}`);
+        if ([401, 403, 429, 503].includes(error.status)) break;
+      }
+    }
+  } finally { setBusy(false); }
+  render();
+  modal("家电分类补全结果", `<p class="delete-intro">已补全 ${successes.length} 条；失败 ${failures.length} 条。</p>
+    ${successes.length ? `<ul class="delete-list">${successes.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : ""}
+    ${failures.length ? `<h3 class="ai-result-title">未补全</h3><ul class="delete-list">${failures.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : ""}
+    <div class="form-actions"><button class="primary" type="button" data-close>关闭</button></div>`);
+}
 function aiProgress(message, loading = false) {
   const progress = document.querySelector("#aiProgress");
   if (!progress) return;
@@ -379,7 +423,6 @@ async function runAiNaming() {
   let unattempted = 0;
   try {
     const accessToken = await graphAccessToken();
-    const { matchAssetType } = await import("./asset-type-match.js");
     for (let index = 0; index < targets.length; index++) {
       const item = targets[index];
       current = index + 1;
@@ -394,7 +437,7 @@ async function runAiNaming() {
         const { name, typeHint } = await suggestAiNameAndType(image, accessToken, previousName, controller.signal);
         if (previousName && name === previousName) throw new Error("AI 返回了相同名称，原名称已保留。请稍后重试或手动编辑。");
         const category = matchAssetType(name, typeHint);
-        if (!category) throw new Error("无法可靠匹配模板中的资产分类和代码，原记录已保留，请人工核对。");
+        if (!category) throw new Error(`已识别为“${name}”，但无法匹配模板分类和代码；原记录已保留，请人工核对。`);
         phase = `正在保存 ${current}/${targets.length}：${label}`;
         showProgress();
         const remark = withAiNameMarker(item.fields?.Remark);
@@ -517,6 +560,7 @@ root.addEventListener("click", async (event) => {
   if (button.dataset.editItem) { itemForm(state.items.find(x => String(x.id) === button.dataset.editItem)); return; }
   if (button.dataset.moveItem) { movementForm(button.dataset.moveItem); return; }
   if (button.id === "aiNameBtn") { openAiNaming(); return; }
+  if (button.id === "repairApplianceBtn") { openApplianceRepair(); return; }
   if (button.id === "deleteSelectedBtn") { openDeleteConfirmation(); return; }
   if (button.id === "refreshBtn") { await refresh(); return; }
   if (button.id === "resetConfigBtn") { resetConfig(); render(); notify("已恢复团队默认连接设置。", "success"); return; }
@@ -541,6 +585,7 @@ document.addEventListener("click", async (event) => {
   if (state.busy) return;
   const button = event.target.closest("button");
   if (button?.id === "startAiNameBtn") { await runAiNaming(); return; }
+  if (button?.id === "confirmApplianceRepairBtn") { await runApplianceRepair(); return; }
   if (button?.id === "goAiSettingsBtn") { state.page = "settings"; render(); return; }
   if (button?.id === "confirmDeleteBtn") { await performDeletion(); return; }
   if (event.target.classList?.contains("modal-backdrop")) {
@@ -586,7 +631,6 @@ document.addEventListener("submit", async (event) => {
       if (!fields.Title) throw new Error("请填写资产名称。");
       if (!Number.isFinite(fields.UnitPrice) || fields.UnitPrice < 0) throw new Error("单价必须为非负数。");
       if (fields.AssetTypeCode) {
-        const { assetTypeByCode } = await import("./asset-type-match.js");
         const category = assetTypeByCode(fields.AssetTypeCode);
         if (!category) throw new Error("分类代码不在资产分类模板中，请核对后填写。");
         if (fields.AssetType && fields.AssetType !== category.name) throw new Error(`分类代码 ${category.code} 对应“${category.name}”，请核对资产类型。`);

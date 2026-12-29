@@ -29,6 +29,13 @@ function inName(value) {
 }
 
 const aliases = [
+  [/冰箱|冰柜/, "A02061801"],
+  [/微波炉|电饭煲|电饭锅|电磁炉|电烤箱|电热水壶/, "A02061816"],
+  [/饮水机/, "A02061818"],
+  [/空气净化器|空气净化机/, "A02061806"],
+  [/除湿机|抽湿机|加湿器/, "A02061809"],
+  [/电视机|液晶电视|智能电视/, "A02091001"],
+  [/空调(?!机组)/, "A02061804"],
   [/单人沙发|沙发椅/, "A05010402"],
   [/三人沙发/, "A05010401"],
   [/沙发/, "A05010499"],
@@ -43,11 +50,20 @@ const aliases = [
 export function matchAssetType(assetName, typeHint = "") {
   // The name can contain a more specific catalog term than the model's broad hint.
   const hint = exact(typeHint);
-  const match = inName(assetName) || (hint && isLeaf(hint) ? hint : null)
-    || aliases.find(([pattern]) => pattern.test(`${assetName} ${typeHint}`))?.[1]
+  const match = inName(assetName) || aliases.find(([pattern]) => pattern.test(assetName))?.[1]
+    || (hint && isLeaf(hint) ? hint : null)
+    || aliases.find(([pattern]) => pattern.test(typeHint))?.[1]
     || hint || inName(typeHint);
   const category = typeof match === "string" ? byCode.get(match) : match;
   return category ? { code: category.code, name: category.name } : null;
+}
+
+export function unclassifiedApplianceCategory(fields = {}) {
+  const title = String(fields.Title || "").trim();
+  if (!title || title === "待命名" || fields.AssetType || fields.AssetTypeCode) return null;
+  const category = matchAssetType(title);
+  return category && (/^A020618(?!00)/.test(category.code) || category.code === "A02091001")
+    ? category : null;
 }
 
 export function assetTypeByCode(code) {
