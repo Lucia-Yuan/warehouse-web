@@ -21,3 +21,11 @@ test("folder access lists direct people, combines roles, and flags sharing links
     { email: "", name: "Viewer", writable: false },
   ]);
 });
+
+test("newly invited people appear even before Graph returns a user identity", () => {
+  const summary = summarizeFolderPermissions([
+    { roles: ["write"], invitation: { email: "security.w@waiscz.com" } },
+    { roles: ["read"], grantedToV2: { siteUser: { id: "5", displayName: "Security W" } }, invitation: { email: "security.w@waiscz.com" } },
+  ]);
+  assert.deepEqual(summary.people, [{ email: "security.w@waiscz.com", name: "Security W", writable: true }]);
+});

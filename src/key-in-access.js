@@ -12,12 +12,14 @@ export function summarizeFolderPermissions(permissions) {
       permission.grantedToV2 || permission.grantedTo,
       ...(permission.grantedToIdentitiesV2 || permission.grantedToIdentities || []),
     ].filter(Boolean);
+    // A newly invited account can have an invitation email before Graph supplies grantedToV2.user.
+    if (!identities.length && permission.invitation?.email) identities.push({});
     for (const identity of identities) {
-      const user = identity.user;
-      if (!user) continue;
-      const email = String(user.email || user.userPrincipalName || "").trim();
-      const name = String(user.displayName || "").trim();
-      const id = String(user.id || "").trim();
+      const user = identity.user || identity.siteUser;
+      const siteUser = identity.siteUser;
+      const email = String(user?.email || user?.userPrincipalName || siteUser?.email || permission.invitation?.email || "").trim();
+      const name = String(user?.displayName || siteUser?.displayName || "").trim();
+      const id = String(user?.id || siteUser?.id || "").trim();
       const key = (email || id || name).toLowerCase();
       if (!key) continue;
       const writable = permission.roles?.includes("write") || permission.roles?.includes("owner") || false;

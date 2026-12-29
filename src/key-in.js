@@ -237,7 +237,12 @@ function bindEvents() {
       document.querySelector("#access-email").value = "";
       try {
         state.access.permissions = await listKeyInPhotoPermissions();
-        state.access.status = `已将 ${email} 加入照片文件夹的可编辑名单。请再确认其拥有两张 Lists 的“可编辑项目”权限。`;
+        const visible = summarizeFolderPermissions(state.access.permissions).people
+          .some((person) => person.email.toLowerCase() === email && person.writable);
+        state.access.status = visible
+          ? `已将 ${email} 加入照片文件夹的可编辑名单。请再确认其拥有两张 Lists 的“可编辑项目”权限。`
+          : `OneDrive 已接受 ${email} 的授权，但名单暂未返回该账号。请在 OneDrive“管理访问权限”中核对；不要重复添加。`;
+        state.access.error = !visible;
       } catch {
         state.access.status = `已向 OneDrive 提交 ${email} 的可编辑授权，但名单暂时无法刷新；请到 OneDrive“管理访问”核对，避免重复添加。`;
       }
