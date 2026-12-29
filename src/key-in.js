@@ -1,5 +1,7 @@
 import "./key-in.css";
 import "./key-in-price.css";
+import "./key-in-locations.css";
+import { bindLocationSuggestions } from "./key-in-locations.js";
 import "./key-in-access.css";
 import "./pager.css";
 import { validLocation, validPhoto, validQuantity, validUnitPrice } from "./key-in-validation.js";
@@ -7,7 +9,7 @@ import { validWorkEmail, summarizeFolderPermissions } from "./key-in-access.js";
 import {
   getKeyInConfig, saveKeyInConfig, resetKeyInConfig, keyInConfigured,
   keyInSignIn, keyInSignOut, keyInRestoreSession,
-  listKeyInEntries, uploadKeyInPhoto, createKeyInEntry, removeUnlinkedPhoto,
+  listKeyInEntries, listKeyInLocations, uploadKeyInPhoto, createKeyInEntry, removeUnlinkedPhoto,
   getKeyInPhotoDetails, isKeyInPhotoFolderOwner, listKeyInPhotoPermissions, allowKeyInUploader,
 } from "./key-in-graph.js";
 
@@ -87,7 +89,24 @@ async function loadAccess() {
   }
 }
 
+let locationCache;
+function loadLocations() {
+  if (!state.account || !keyInConfigured()) return [];
+  const { tenantId, siteId, itemsListId } = getKeyInConfig();
+  const key = JSON.stringify([state.account.homeAccountId, tenantId, siteId, itemsListId]);
+  if (locationCache?.key === key && Date.now() < locationCache.expires) return locationCache.promise;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  const promise = listKeyInLocations(controller.signal).catch((error) => {
+    if (locationCache?.promise === promise) locationCache = null;
+    throw error;
+  }).finally(() => clearTimeout(timeout));
+  locationCache = { key, promise, expires: Date.now() + 5 * 60_000 };
+  return promise;
+}
+
 function render() {
+  if (!state.account) locationCache = null;
   const config = getKeyInConfig();
   root.innerHTML = `<div class="key-shell">
     <header class="key-header"><div class="key-brand"><span class="brand-icon">仓</span><div><strong>仓库快速录入</strong><small>Key In</small></div></div>
@@ -103,7 +122,14 @@ function render() {
             <div id="photo-file-name" class="file-name"></div>
             <div class="field-row"><div><label class="field-label" for="quantity">数量 <span>*</span></label><input id="quantity" name="quantity" type="number" inputmode="numeric" min="1" step="1" placeholder="例如 3" required /></div>
               <div><label class="field-label" for="unit-price">单价（元）<span>*</span></label><input id="unit-price" name="unitPrice" type="number" inputmode="decimal" min="0" step="0.01" value="0" required /></div></div>
-            <div class="field-row location-row"><div><label class="field-label" for="location">位置 <span>*</span></label><input id="location" name="location" type="text" maxlength="100" placeholder="例如 A12 或 地下仓库一层" required /><small id="location-hint" class="field-hint">使用大写英文和数字的编码，或中文位置描述</small></div></div>
+            <div class="field-row location-row"><div>
+              <label class="field-label" for="location">位置 <span>*</span></label>
+              <input id="location" name="location" type="text" placeholder="输入新位置或选择已有位置" required
+                autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                role="combobox" aria-autocomplete="list" aria-controls="location-options" aria-expanded="false" />
+              <ul class="location-options" id="location-options" role="listbox" aria-label="已有位置" hidden></ul>
+              <small id="location-status" class="field-hint" role="status"></small>
+            </div></div>
             <p id="form-error" class="form-error" role="alert" hidden></p>
             <button class="save-button" id="save" type="submit">保存到资产台账</button>
             <p id="save-status" class="save-status" role="status"></p>
@@ -215,11 +241,8 @@ function bindEvents() {
     document.querySelector("#photo-file-name").textContent = file?.name || "";
     if (file) { state.preview = URL.createObjectURL(file); preview.src = state.preview; }
   });
-  location.addEventListener("input", () => {
-    const hint = document.querySelector("#location-hint");
-    hint.classList.toggle("invalid", Boolean(location.value.trim()) && !validLocation(location.value));
-    hint.textContent = hint.classList.contains("invalid") ? "位置只可填大写英文＋数字，或不含英文的中文描述" : "使用大写英文和数字的编码，或中文位置描述";
-  });
+  bindLocationSuggestions(location, document.querySelector("#location-options"),
+    document.querySelector("#location-status"), loadLocations);
   document.querySelector("#access-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!state.access.isOwner || state.busy) return;
@@ -279,6 +302,7 @@ function bindEvents() {
     finally { setBusy(false); }
   });
   document.querySelector("#refresh").addEventListener("click", async () => {
+    locationCache = null;
     setBusy(true);
     try { state.account = await keyInSignIn(); if (state.account) { render(); await refreshEntries(); await loadAccess(); message("清单已刷新。"); } }
     catch (error) { message(error.message, true); }
@@ -296,7 +320,7 @@ function bindEvents() {
     if (!validPhoto(file)) problem = "请选择不超过 20 MB 的图片。";
     else if (!validQuantity(quantity)) problem = "数量须为大于 0 的整数。";
     else if (!validUnitPrice(unitPrice)) problem = "单价须为 0 或非负金额，最多保留两位小数。";
-    else if (!validLocation(place)) problem = "位置只可填大写英文和数字的编码，或不含英文的中文描述。";
+    else if (!validLocation(place)) problem = "请填写位置。";
     else if (!keyInConfigured()) { problem = "请先完成连接设置。"; document.querySelector("#connection").open = true; }
     error.textContent = problem;
     error.hidden = !problem;
@@ -318,6 +342,7 @@ function bindEvents() {
       message("照片已上传，正在保存资产和首次入库…");
       const result = await createKeyInEntry({ quantity: Number(quantity), unitPrice: Number(unitPrice), location: place, photo: uploaded, operator: state.account?.name || state.account?.username || "", recorder: state.account?.username || "" });
       uploaded = undefined;
+      if (locationCache) locationCache.promise.then((places) => places.unshift(place)).catch(() => {});
       form.reset();
       if (state.preview) URL.revokeObjectURL(state.preview);
       state.preview = null;

@@ -1,11 +1,7 @@
-const CODE_LOCATION = /^[A-Z0-9]+$/;
-const CHINESE_LOCATION = /^(?=.*\p{Script=Han})[\p{Script=Han}0-9\s·（）()、，。-]+$/u;
 const PHOTO_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif"]);
 
 export function validLocation(value) {
-  const location = String(value ?? "").trim();
-  return location.length > 0 && location.length <= 100 &&
-    (CODE_LOCATION.test(location) || CHINESE_LOCATION.test(location));
+  return String(value ?? "").trim().length > 0;
 }
 
 export function validQuantity(value) {

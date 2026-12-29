@@ -25,6 +25,22 @@ export async function listKeyInEntries(nextLink = "") {
   })), nextLink: page["@odata.nextLink"] || "" };
 }
 
+// Fetch only the location column, independently of the five-row photo pages.
+export async function listKeyInLocations(signal) {
+  const { siteId, itemsListId } = getConfig();
+  let path = `/sites/${encodeURIComponent(siteId)}/lists/${encodeURIComponent(itemsListId)}/items?$select=id&$expand=fields($select=Location)&$top=999`;
+  const rows = [];
+  while (path) {
+    const page = await graph(path, { signal });
+    for (const item of page.value || []) {
+      if (item.fields?.Location) rows.push([Number(item.id), item.fields.Location]);
+    }
+    path = page["@odata.nextLink"];
+    if (path && new URL(path).origin !== "https://graph.microsoft.com") throw new Error("位置分页地址无效。");
+  }
+  return rows.sort((a, b) => b[0] - a[0]).map((row) => row[1]);
+}
+
 export async function uploadKeyInPhoto(file) {
   const { driveId, photoFolderId } = getConfig();
   const suggested = file.name.includes(".") ? file.name.split(".").pop() : file.type.split("/")[1];

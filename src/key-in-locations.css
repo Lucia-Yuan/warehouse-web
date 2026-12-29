@@ -1,0 +1,24 @@
+.location-options {
+  list-style: none;
+  margin: 5px 0 0;
+  padding: 4px;
+  border: 1px solid #cbdcd1;
+  border-radius: 10px;
+  background: white;
+  max-height: min(190px, 32vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.location-options li {
+  padding: 11px 10px;
+  line-height: 22px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  color: #1c493d;
+}
+.location-options li:hover, .location-options li[aria-selected="true"] {
+  background: #e8f3ec;
+}
+#location-status:empty { display: none; }
+.location-row > div { min-width: 0; }
