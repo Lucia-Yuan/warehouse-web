@@ -7,7 +7,11 @@ const isAuthResponse = [hash, query].some((params) => params.has("state") && (pa
 const path = window.location.pathname;
 const isCallbackPage = path.endsWith("/") || /\/(?:index|key-in)\.html$/.test(path);
 
-if (isAuthResponse && isCallbackPage) {
+let legacy = query.get("legacy") === "1";
+try { legacy ||= sessionStorage.getItem("warehouse-legacy") === "1"; } catch {}
+if (location.origin === "https://lucia-yuan.github.io" && !isAuthResponse && !legacy) {
+  await import("./migration.js");
+} else if (isAuthResponse && isCallbackPage) {
   const root = document.querySelector("#app");
   if (root) root.textContent = "正在完成 Microsoft 365 登录…";
   try {
