@@ -32,24 +32,57 @@ function submit(state,result){
   form.submit();
   form.remove();
 }
+const warehouse="https://www.zhoushu.net:39002";
+async function freshTokens(client,oid){
+  const account=client.getAllAccounts().find(a=>a.tenantId===team.tenantId && a.localAccountId===oid);
+  if(!account)return null;
+  const result=await client.acquireTokenSilent({account,scopes,forceRefresh:true});
+  if(result.account?.localAccountId!==oid || result.account?.tenantId!==team.tenantId ||
+    !result.accessToken || !result.idToken || !(result.expiresOn?.getTime()>Date.now()+660000) ||
+    !(result.idTokenClaims?.exp*1000>Date.now()+60000))return null;
+  return result;
+}
 async function init(){
-  if(window.top!==window || location.origin!=="https://lucia-yuan.github.io")return error();
+  if(location.origin!=="https://lucia-yuan.github.io")return error();
   const fragment=location.hash.slice(1);
+  const embedded=window.top!==window;
+  if(embedded && fragment!=="renew")return error();
+  const renew=/^renew:([\w-]{32,128}):([0-9a-f-]{36})$/i.exec(fragment);
+  if(renew && !embedded){
+    history.replaceState(null,"",location.pathname);
+    sessionStorage.setItem(key,JSON.stringify({state:renew[1],expires:Date.now()+600000}));
+  }
   const fresh=/^[\w-]{32,128}$/.test(fragment);
   if(fresh){
     history.replaceState(null,"",location.pathname);
     sessionStorage.setItem(key,JSON.stringify({state:fragment,expires:Date.now()+600000}));
   }
-  const tx=JSON.parse(sessionStorage.getItem(key)||"null");
+  const tx=embedded?{state:"x".repeat(32),expires:Date.now()+60000}:JSON.parse(sessionStorage.getItem(key)||"null");
   if(!tx || tx.expires<=Date.now() || !/^[\w-]{32,128}$/.test(tx.state)) return error();
   const client=new PublicClientApplication({auth:{clientId:team.clientId,
     authority:"https://login.microsoftonline.com/"+team.tenantId,
     redirectUri:"https://lucia-yuan.github.io/warehouse-web/"},
     cache:{cacheLocation:"localStorage"}});
   await client.initialize();
+  if(embedded){
+    window.addEventListener("message",async event=>{
+      if(event.origin!==warehouse || event.source!==window.parent || event.data?.type!=="warehouse-renew")return;
+      const result=await freshTokens(client,event.data.oid).catch(()=>null);
+      window.parent.postMessage({type:"warehouse-result",nonce:event.data.nonce,
+        tokens:result?{access:result.accessToken,proof:result.idToken,
+          ttl:Math.floor((result.expiresOn.getTime()-Date.now())/1000)}:null},warehouse);
+    });
+    window.parent.postMessage({type:"warehouse-ready"},warehouse);
+    return;
+  }
+  if(renew){
+    text.textContent="正在续期仓库登录…";
+    const renewed=await freshTokens(client,renew[2]).catch(()=>null);
+    if(renewed)return submit(tx.state,renewed);
+  }
   const result=await client.handleRedirectPromise();
   if(result && result.state!==tx.state) return error();
-  const account=result?.account || client.getActiveAccount();
+  const account=result?.account || (renew ? client.getAllAccounts().find(a=>a.localAccountId===renew[2]) : client.getActiveAccount());
   const login=()=>client.loginRedirect({scopes,state:tx.state,prompt:"select_account",
     redirectStartPage:"https://lucia-yuan.github.io/warehouse-web/connect.html"});
   if(!account || account.tenantId!==team.tenantId){
@@ -60,7 +93,7 @@ async function init(){
   action("确认并返回仓库",async()=>{
     let tokens=result;
     if(!tokens){
-      try{tokens=await client.acquireTokenSilent({account,scopes});}
+      try{tokens=await client.acquireTokenSilent({account,scopes,forceRefresh:true});}
       catch{return login();}
       if((tokens.idTokenClaims?.exp||0)*1000<Date.now()+60000)return login();
     }
